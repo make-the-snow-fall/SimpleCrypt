@@ -1,0 +1,82 @@
+diff --git a/src/Volume/VolumeHeader.cpp b/src/Volume/VolumeHeader.cpp
+index f6a4a32..c85520e 100644
+--- a/src/Volume/VolumeHeader.cpp
++++ b/src/Volume/VolumeHeader.cpp
+@@ -20,6 +20,19 @@
+ #include "VolumeHeader.h"
+ #include "VolumeException.h"
+ #include "Common/Crypto.h"
++#include "Platform/StringConverter.h"
++
++#include <chrono>
++
++// Key derivation timing is written to logcat only in debug builds, so a release
++// build compiles the output away. The clock reads stay: they cost a few
++// nanoseconds per KDF.
++#if defined(VC_VERACRYPT_DIAGNOSTICS)
++#include <android/log.h>
++#define VC_KDF_TIMING(...) __android_log_print (ANDROID_LOG_INFO, "VeraCrypt", __VA_ARGS__)
++#else
++#define VC_KDF_TIMING(...) do { } while (0)
++#endif
+ 
+ namespace VeraCrypt
+ {
+@@ -111,6 +124,9 @@ namespace VeraCrypt
+ 
+ 		if (!kdf && EncryptionThreadPool::IsRunning() && keyDerivationFunctions.size() > 1)
+ 		{
++			VC_KDF_TIMING ("kdf: parallel path with %d candidates",
++				(int) keyDerivationFunctions.size ());
++
+ 			typedef EncryptionThreadPool::KeyDerivationWorkItem KeyDerivationWorkItem;
+ 
+ 			list < shared_ptr <KeyDerivationWorkItem> > keyDerivationWorkItems;
+@@ -187,16 +203,30 @@ namespace VeraCrypt
+ 				continue;
+ 
+ 			SecureBuffer headerKey (GetHeaderKeyDerivationSize (pkcs5));
++
++			auto kdfStart = std::chrono::steady_clock::now ();
+ 			int derivationResult = pkcs5->DeriveKey (headerKey, password, pim, salt);
++			long long kdfMs = (long long) std::chrono::duration_cast <std::chrono::milliseconds> (
++				std::chrono::steady_clock::now () - kdfStart).count ();
++
+ 			if (derivationResult != 0)
+ 			{
++				VC_KDF_TIMING ("kdf %s: %lld ms -> derivation failed (%d)",
++					StringConverter::ToSingle (pkcs5->GetName ()).c_str (), kdfMs, derivationResult);
++
+ 				if (!kdf)
+ 					continue;
+ 
+ 				throw ExternalException (SRC_POS, pkcs5->GetDerivationFailureMessage (derivationResult));
+ 			}
+ 
+-			if (DecryptWithHeaderKey (encryptedData, pkcs5, headerKey, encryptionAlgorithms, encryptionModes))
++			bool matched = DecryptWithHeaderKey (encryptedData, pkcs5, headerKey, encryptionAlgorithms, encryptionModes);
++
++			VC_KDF_TIMING ("kdf %s: %lld ms (iterations=%d) -> %s",
++				StringConverter::ToSingle (pkcs5->GetName ()).c_str (), kdfMs,
++				pkcs5->GetIterationCount (pim), matched ? "MATCH" : "no match");
++
++			if (matched)
+ 				return true;
+ 		}
+ 
+diff --git a/src/Volume/VolumeHeader.h b/src/Volume/VolumeHeader.h
+index 7d6844f..77292e2 100644
+--- a/src/Volume/VolumeHeader.h
++++ b/src/Volume/VolumeHeader.h
+@@ -79,6 +79,11 @@ namespace VeraCrypt
+ 		void SetSize (uint32 headerSize);
+ 		bool IsMasterKeyVulnerable () const { return XtsKeyVulnerable; }
+ 
++		// The XTS key of the data area: the encryption key followed by the tweak
++		// key. Exposed so that a volume can be handed to the kernel's dm-crypt,
++		// which takes the same key layout.
++		const SecureBuffer &GetDataAreaKey () const { return DataAreaKey; }
++
+ 	protected:
+ 		bool DecryptWithHeaderKey (const ConstBufferPtr &encryptedData, shared_ptr <Pkcs5Kdf> pkcs5, const ConstBufferPtr &headerKey, const EncryptionAlgorithmList &encryptionAlgorithms, const EncryptionModeList &encryptionModes);
+ 		bool Deserialize (const ConstBufferPtr &header, shared_ptr <EncryptionAlgorithm> &ea, shared_ptr <EncryptionMode> &mode);

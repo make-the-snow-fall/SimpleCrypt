@@ -1,0 +1,35 @@
+# Gradle and Android build output
+.gradle/
+**/build/
+/build-native/
+.kotlin/
+.captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE and machine-local configuration
+.idea/
+*.iml
+local.properties
+.DS_Store
+
+# Downloaded upstream source (prepared by scripts/fetch_veracrypt.ps1)
+/third_party/
+
+# Credentials, signing material, and local environment files
+.env
+.env.*
+secrets.properties
+secrets.json
+credentials.json
+google-services.json
+service-account*.json
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Logs
+*.log

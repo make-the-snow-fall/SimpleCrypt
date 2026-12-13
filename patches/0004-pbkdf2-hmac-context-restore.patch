@@ -1,0 +1,88 @@
+diff --git a/src/Common/Pkcs5.c b/src/Common/Pkcs5.c
+index 40b1f31..75eb814 100644
+--- a/src/Common/Pkcs5.c
++++ b/src/Common/Pkcs5.c
+@@ -14,6 +14,7 @@
+ #include "Tcdefs.h"
+ #if !defined(_UEFI)
+ #include <memory.h>
++#include <stddef.h>
+ #include <stdlib.h>
+ #endif
+ #include "blake2s.h"
+@@ -24,6 +25,18 @@
+ #include "misc.h"
+ #include "Endian.h"
+ 
++// Per-phase PBKDF2 timing. Off by default even in debug builds: four
++// clock_gettime calls per HMAC cost more than the code they measure, so
++// enabling it roughly doubles the reported derivation time. Define
++// VC_PBKDF2_PHASE_TIMING when the breakdown is actually needed.
++#if defined(VC_PBKDF2_PHASE_TIMING)
++#include <android/log.h>
++#include <time.h>
++#define VC_PBKDF2_TRACE(...) __android_log_print (ANDROID_LOG_INFO, "VeraCrypt", __VA_ARGS__)
++#else
++#define VC_PBKDF2_TRACE(...) do { } while (0)
++#endif
++
+ /* PBKDF2 block numbers are big-endian: swap only on little-endian hosts. */
+ #if BYTE_ORDER == BIG_ENDIAN
+ #define PKCS5_BE32(x) (x)
+@@ -363,17 +376,54 @@ void hmac_sha512_internal
+ {
+ 	sha512_ctx* ctx = &(hmac->ctx);
+ 
++#if defined(VC_PBKDF2_PHASE_TIMING)
++	static long long restoreNs = 0;
++	static long long hashNs = 0;
++	static long long endNs = 0;
++	static long long calls = 0;
++	struct timespec t0, t1, t2, t3;
++
++	clock_gettime (CLOCK_MONOTONIC, &t0);
++#endif
++
+ 	/**** Restore Precomputed Inner Digest Context ****/
+ 
+-	memcpy (ctx, &(hmac->inner_digest_ctx), sizeof (sha512_ctx));
++	// The message buffer is rewritten by sha512_hash / sha512_end on every call,
++	// so only the counter and the chaining value have to be restored. Copying
++	// the buffer as well doubled the memory traffic of PBKDF2, which runs
++	// 500,000 iterations for a default PIM.
++	memcpy (ctx, &(hmac->inner_digest_ctx), offsetof (sha512_ctx, wbuf));
++
++#if defined(VC_PBKDF2_PHASE_TIMING)
++	clock_gettime (CLOCK_MONOTONIC, &t1);
++#endif
+ 
+ 	sha512_hash (d, ld, ctx);
+ 
++#if defined(VC_PBKDF2_PHASE_TIMING)
++	clock_gettime (CLOCK_MONOTONIC, &t2);
++#endif
++
+ 	sha512_end (d, ctx);
+ 
++#if defined(VC_PBKDF2_PHASE_TIMING)
++	clock_gettime (CLOCK_MONOTONIC, &t3);
++
++	restoreNs += (long long) (t1.tv_sec - t0.tv_sec) * 1000000000LL + (t1.tv_nsec - t0.tv_nsec);
++	hashNs += (long long) (t2.tv_sec - t1.tv_sec) * 1000000000LL + (t2.tv_nsec - t1.tv_nsec);
++	endNs += (long long) (t3.tv_sec - t2.tv_sec) * 1000000000LL + (t3.tv_nsec - t2.tv_nsec);
++
++	if (++calls >= 500000)
++	{
++		VC_PBKDF2_TRACE ("hmac inner per call: restore=%lld ns hash=%lld ns end=%lld ns",
++			restoreNs / calls, hashNs / calls, endNs / calls);
++		restoreNs = hashNs = endNs = calls = 0;
++	}
++#endif
++
+ 	/**** Restore Precomputed Outer Digest Context ****/
+ 
+-	memcpy (ctx, &(hmac->outer_digest_ctx), sizeof (sha512_ctx));
++	memcpy (ctx, &(hmac->outer_digest_ctx), offsetof (sha512_ctx, wbuf));
+ 
+ 	sha512_hash (d, SHA512_DIGESTSIZE, ctx);
+ 

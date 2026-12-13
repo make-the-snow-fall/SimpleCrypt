@@ -1,0 +1,634 @@
+diff --git a/src/Crypto/Sha2.c b/src/Crypto/Sha2.c
+index 7d157ac..71c37ea 100644
+--- a/src/Crypto/Sha2.c
++++ b/src/Crypto/Sha2.c
+@@ -10,6 +10,16 @@ and released into public domain.
+ #include "Crypto/cpu.h"
+ #include "Crypto/misc.h"
+ 
++// Diagnostic trace for transform selection; debug builds only, so a release
++// build has neither the output nor the clock reads.
++#if defined(VC_VERACRYPT_DIAGNOSTICS)
++#include <android/log.h>
++#include <time.h>
++#define VC_SHA512_TRACE(...) __android_log_print (ANDROID_LOG_INFO, "VeraCrypt", __VA_ARGS__)
++#else
++#define VC_SHA512_TRACE(...) do { } while (0)
++#endif
++
+ /* SHA-2 words are big-endian: swap only on little-endian hosts. */
+ #if BYTE_ORDER == BIG_ENDIAN
+ #define SHA2_BE32(x) (x)
+@@ -51,6 +61,11 @@ extern "C"
+ #if CRYPTOPP_BOOL_X64 || ((CRYPTOPP_BOOL_X86 || CRYPTOPP_BOOL_X32) && !defined (TC_MACOSX))
+ 	void VC_CDECL sha512_compress_nayuki(uint_64t state[8], const uint_8t block[128]);
+ #endif
++
++#if defined(VC_ARMV8_SHA512_INTRINSICS)
++	void sha512_compress_digest_armv82(const void* input_data, uint_64t digest[8], uint_64t num_blks);
++#endif
++
+ #if defined(__cplusplus)
+ }
+ #endif
+@@ -61,6 +76,16 @@ typedef void (*transformFn)(sha512_ctx* ctx, void* m, uint_64t num_blks);
+ 
+ transformFn transfunc = NULL;
+ 
++/*
++   Drops the cached transform so the next sha512_begin picks it again. The
++   choice is made once per process, so without this a runtime change of the
++   hardware flag would not take effect until the next start.
++*/
++void sha512_reset_transform (void)
++{
++	transfunc = NULL;
++}
++
+ static const uint_64t K[80] = {
+ 	LL(0x428a2f98d728ae22), LL(0x7137449123ef65cd), LL(0xb5c0fbcfec4d3b2f), LL(0xe9b5dba58189dbbc),
+ 	LL(0x3956c25bf348b538), LL(0x59f111f1b605d019), LL(0x923f82a4af194f9b), LL(0xab1c5ed5da6d8118),
+@@ -108,6 +133,14 @@ static const uint_64t K[80] = {
+ 
+ void StdTransform(sha512_ctx* ctx, void* mp, uint_64t num_blks)
+ {
++	static int traced = 0;
++
++	if (!traced)
++	{
++		VC_SHA512_TRACE ("sha512: StdTransform (portable C) in use");
++		traced = 1;
++	}
++
+ 	uint_64t blk;
+ 	for (blk = 0; blk < num_blks; blk++)
+ 	{
+@@ -206,6 +239,51 @@ void SSE2Transform(sha512_ctx* ctx, void* mp, uint_64t num_blks)
+ 
+ #endif
+ 
++#if defined(VC_ARMV8_SHA512_INTRINSICS)
++void ArmSha512Transform(sha512_ctx* ctx, void* mp, uint_64t num_blks)
++{
++	static int traced = 0;
++
++	if (!traced)
++	{
++		VC_SHA512_TRACE ("sha512: ArmSha512Transform (ARMv8.2 hardware) in use");
++		traced = 1;
++	}
++
++#if defined(VC_VERACRYPT_DIAGNOSTICS)
++	// Average cost of one block, so a slow PBKDF2 can be attributed either to
++	// the compression itself or to the surrounding HMAC scaffolding.
++	static long long totalNs = 0;
++	static long long calls = 0;
++	static long long blocks = 0;
++	struct timespec ts0;
++	struct timespec ts1;
++
++	clock_gettime (CLOCK_MONOTONIC, &ts0);
++	sha512_compress_digest_armv82(mp, ctx->hash, num_blks);
++	clock_gettime (CLOCK_MONOTONIC, &ts1);
++
++	long long ns = (long long) (ts1.tv_sec - ts0.tv_sec) * 1000000000LL
++		+ (long long) (ts1.tv_nsec - ts0.tv_nsec);
++
++	totalNs += ns;
++	calls++;
++	blocks += (long long) num_blks;
++
++	if (calls >= 200000)
++	{
++		VC_SHA512_TRACE ("ArmSha512Transform: %lld ns/block, %lld ns/call over %lld calls",
++			totalNs / blocks, totalNs / calls, calls);
++		totalNs = 0;
++		calls = 0;
++		blocks = 0;
++	}
++#else
++	sha512_compress_digest_armv82(mp, ctx->hash, num_blks);
++#endif
++}
++#endif
++
+ #endif // NO_OPTIMIZED_VERSIONS
+ 
+ void sha512_begin(sha512_ctx* ctx)
+@@ -248,8 +326,20 @@ void sha512_begin(sha512_ctx* ctx)
+ 		else
+ #endif
+ 
++#if defined(VC_ARMV8_SHA512_INTRINSICS)
++		if (HasSHA512())
++		{
++			transfunc = ArmSha512Transform;
++			VC_SHA512_TRACE ("sha512 transform: ARMv8.2 hardware selected");
++		}
++		else
+ #endif
++
++#endif
++		{
+ 			transfunc = StdTransform;
++			VC_SHA512_TRACE ("sha512 transform: portable C selected");
++		}
+ 	}
+ #if defined(DEVICE_DRIVER) && !defined(_M_ARM64)
+ 	ctx->transform = transfunc;
+diff --git a/src/Crypto/cpu.c b/src/Crypto/cpu.c
+index 19b1c8f..1e3c1af 100644
+--- a/src/Crypto/cpu.c
++++ b/src/Crypto/cpu.c
+@@ -489,10 +489,18 @@ void DisableCPUExtendedFeatures ()
+ #ifndef HWCAP_SHA2
+ # define HWCAP_SHA2 (1 << 6)
+ #endif
++/* Bionic does not expose the HWCAP2 bits, so define what we need. */
++#ifndef AT_HWCAP2
++# define AT_HWCAP2 26
++#endif
++#ifndef HWCAP2_SHA512
++# define HWCAP2_SHA512 (1 << 13)
++#endif
+ #endif
+ 
+ volatile int g_hasAESARM = 0;
+ volatile int g_hasSHA256ARM = 0;
++volatile int g_hasSHA512ARM = 0;
+ 
+ VC_INLINE int CPU_QueryAES()
+ {
+@@ -550,10 +558,24 @@ VC_INLINE int CPU_QuerySHA2()
+ #endif
+ }
+ 
++/* SHA-512 instructions (SHA512H/SHA512H2/SHA512SU0/SHA512SU1) are part of the
++   ARMv8.2 crypto extensions and are advertised through HWCAP2, not HWCAP. */
++VC_INLINE int CPU_QuerySHA512()
++{
++#if defined(VC_ARMV8_SHA512_INTRINSICS)
++#if defined(__linux__) && defined(__aarch64__)
++	if ((getauxval(AT_HWCAP2) & HWCAP2_SHA512) != 0)
++		return 1;
++#endif
++#endif
++	return 0;
++}
++
+ void DetectArmFeatures()
+ {
+ 	g_hasAESARM  = CPU_QueryAES();
+ 	g_hasSHA256ARM = CPU_QuerySHA2();
++	g_hasSHA512ARM = CPU_QuerySHA512();
+ }
+ 
+ #endif
+diff --git a/src/Crypto/cpu.h b/src/Crypto/cpu.h
+index 6ad182a..9a4df1a 100644
+--- a/src/Crypto/cpu.h
++++ b/src/Crypto/cpu.h
+@@ -306,10 +306,12 @@ extern "C" {
+ 
+ extern volatile int g_hasAESARM;
+ extern volatile int g_hasSHA256ARM;
++extern volatile int g_hasSHA512ARM;
+ void DetectArmFeatures();
+ 
+ #define HasAESNI() g_hasAESARM
+ #define HasSHA256() g_hasSHA256ARM
++#define HasSHA512() g_hasSHA512ARM
+ 
+ #if defined(__cplusplus)
+ }
+diff --git a/src/Crypto/sha512_armv82.c b/src/Crypto/sha512_armv82.c
+new file mode 100644
+index 0000000..c954313
+--- /dev/null
++++ b/src/Crypto/sha512_armv82.c
+@@ -0,0 +1,425 @@
++/*
++* SHA-512 using CPU instructions in ARMv8.2
++*
++* (C) 2023 René Fischer
++*
++* Botan is released under the Simplified BSD License (see license.txt)
++*/
++
++/*
++* Adapted for VeraCrypt.
++*
++* The routine operates on a plain uint64 digest[8] in host byte order and on
++* raw big-endian message blocks, which matches the layout sha512_ctx uses in
++* Sha2.c, so Sha2.c can call it directly from its transform dispatch.
++*
++* The file is compiled with -march=armv8.2-a+crypto+sha3; the guard below is
++* driven by VC_ARMV8_SHA512_INTRINSICS, which the build sets for arm64 only, so
++* that the code never reaches a non-ARM target.
++*/
++
++#include "Common/Tcdefs.h"
++#if !defined(_UEFI)
++#include <memory.h>
++#include <stdlib.h>
++#endif
++#include "cpu.h"
++#include "misc.h"
++
++#if defined(VC_ARMV8_SHA512_INTRINSICS)
++
++#include <arm_neon.h>
++
++CRYPTOPP_ALIGN_DATA(64) static const uint64 K[] = {
++    0x428a2f98d728ae22ULL, 0x7137449123ef65cdULL, 0xb5c0fbcfec4d3b2fULL, 0xe9b5dba58189dbbcULL,
++    0x3956c25bf348b538ULL, 0x59f111f1b605d019ULL, 0x923f82a4af194f9bULL, 0xab1c5ed5da6d8118ULL,
++    0xd807aa98a3030242ULL, 0x12835b0145706fbeULL, 0x243185be4ee4b28cULL, 0x550c7dc3d5ffb4e2ULL,
++    0x72be5d74f27b896fULL, 0x80deb1fe3b1696b1ULL, 0x9bdc06a725c71235ULL, 0xc19bf174cf692694ULL,
++    0xe49b69c19ef14ad2ULL, 0xefbe4786384f25e3ULL, 0x0fc19dc68b8cd5b5ULL, 0x240ca1cc77ac9c65ULL,
++    0x2de92c6f592b0275ULL, 0x4a7484aa6ea6e483ULL, 0x5cb0a9dcbd41fbd4ULL, 0x76f988da831153b5ULL,
++    0x983e5152ee66dfabULL, 0xa831c66d2db43210ULL, 0xb00327c898fb213fULL, 0xbf597fc7beef0ee4ULL,
++    0xc6e00bf33da88fc2ULL, 0xd5a79147930aa725ULL, 0x06ca6351e003826fULL, 0x142929670a0e6e70ULL,
++    0x27b70a8546d22ffcULL, 0x2e1b21385c26c926ULL, 0x4d2c6dfc5ac42aedULL, 0x53380d139d95b3dfULL,
++    0x650a73548baf63deULL, 0x766a0abb3c77b2a8ULL, 0x81c2c92e47edaee6ULL, 0x92722c851482353bULL,
++    0xa2bfe8a14cf10364ULL, 0xa81a664bbc423001ULL, 0xc24b8b70d0f89791ULL, 0xc76c51a30654be30ULL,
++    0xd192e819d6ef5218ULL, 0xd69906245565a910ULL, 0xf40e35855771202aULL, 0x106aa07032bbd1b8ULL,
++    0x19a4c116b8d2d0c8ULL, 0x1e376c085141ab53ULL, 0x2748774cdf8eeb99ULL, 0x34b0bcb5e19b48a8ULL,
++    0x391c0cb3c5c95a63ULL, 0x4ed8aa4ae3418acbULL, 0x5b9cca4f7763e373ULL, 0x682e6ff3d6b2b8a3ULL,
++    0x748f82ee5defb2fcULL, 0x78a5636f43172f60ULL, 0x84c87814a1f0ab72ULL, 0x8cc702081a6439ecULL,
++    0x90befffa23631e28ULL, 0xa4506cebde82bde9ULL, 0xbef9a3f7b2c67915ULL, 0xc67178f2e372532bULL,
++    0xca273eceea26619cULL, 0xd186b8c721c0c207ULL, 0xeada7dd6cde0eb1eULL, 0xf57d4f7fee6ed178ULL,
++    0x06f067aa72176fbaULL, 0x0a637dc5a2c898a6ULL, 0x113f9804bef90daeULL, 0x1b710b35131c471bULL,
++    0x28db77f523047d84ULL, 0x32caab7b40c72493ULL, 0x3c9ebe0a15c9bebcULL, 0x431d67c49c100d4cULL,
++    0x4cc5d4becb3e42b6ULL, 0x597f299cfc657e2aULL, 0x5fcb6fab3ad6faecULL, 0x6c44198c4a475817ULL
++};
++
++void sha512_compress_digest_armv82(void* input_data, uint64 digest[8], uint64 num_blks)
++{
++    // Load initial values
++    uint64x2_t STATE0 = vld1q_u64(&digest[0]);  // ab
++    uint64x2_t STATE1 = vld1q_u64(&digest[2]);  // cd
++    uint64x2_t STATE2 = vld1q_u64(&digest[4]);  // ef
++    uint64x2_t STATE3 = vld1q_u64(&digest[6]);  // gh
++
++    const uint8* input = (const uint8*) input_data;
++
++    while (num_blks > 0)
++    {
++        // Save current state
++        const uint64x2_t AB_SAVE = STATE0;
++        const uint64x2_t CD_SAVE = STATE1;
++        const uint64x2_t EF_SAVE = STATE2;
++        const uint64x2_t GH_SAVE = STATE3;
++
++        uint64x2_t MSG0 = vreinterpretq_u64_u8(vld1q_u8(input + 0));
++        uint64x2_t MSG1 = vreinterpretq_u64_u8(vld1q_u8(input + 16));
++        uint64x2_t MSG2 = vreinterpretq_u64_u8(vld1q_u8(input + 32));
++        uint64x2_t MSG3 = vreinterpretq_u64_u8(vld1q_u8(input + 48));
++        uint64x2_t MSG4 = vreinterpretq_u64_u8(vld1q_u8(input + 64));
++        uint64x2_t MSG5 = vreinterpretq_u64_u8(vld1q_u8(input + 80));
++        uint64x2_t MSG6 = vreinterpretq_u64_u8(vld1q_u8(input + 96));
++        uint64x2_t MSG7 = vreinterpretq_u64_u8(vld1q_u8(input + 112));
++
++        MSG0 = vreinterpretq_u64_u8(vrev64q_u8(vreinterpretq_u8_u64(MSG0)));
++        MSG1 = vreinterpretq_u64_u8(vrev64q_u8(vreinterpretq_u8_u64(MSG1)));
++        MSG2 = vreinterpretq_u64_u8(vrev64q_u8(vreinterpretq_u8_u64(MSG2)));
++        MSG3 = vreinterpretq_u64_u8(vrev64q_u8(vreinterpretq_u8_u64(MSG3)));
++        MSG4 = vreinterpretq_u64_u8(vrev64q_u8(vreinterpretq_u8_u64(MSG4)));
++        MSG5 = vreinterpretq_u64_u8(vrev64q_u8(vreinterpretq_u8_u64(MSG5)));
++        MSG6 = vreinterpretq_u64_u8(vrev64q_u8(vreinterpretq_u8_u64(MSG6)));
++        MSG7 = vreinterpretq_u64_u8(vrev64q_u8(vreinterpretq_u8_u64(MSG7)));
++
++        uint64x2_t MSG_K;
++        uint64x2_t TSTATE0;
++        uint64x2_t TSTATE1;
++
++        // Rounds 0-1
++        MSG_K = vaddq_u64(MSG0, vld1q_u64(&K[2 * 0]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE3);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE2, STATE3, 1), vextq_u64(STATE1, STATE2, 1));
++        STATE3 = vsha512h2q_u64(TSTATE1, STATE1, STATE0);
++        STATE1 = vaddq_u64(STATE1, TSTATE1);
++        MSG0 = vsha512su1q_u64(vsha512su0q_u64(MSG0, MSG1), MSG7, vextq_u64(MSG4, MSG5, 1));
++
++        // Rounds 2-3
++        MSG_K = vaddq_u64(MSG1, vld1q_u64(&K[2 * 1]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE2);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE1, STATE2, 1), vextq_u64(STATE0, STATE1, 1));
++        STATE2 = vsha512h2q_u64(TSTATE1, STATE0, STATE3);
++        STATE0 = vaddq_u64(STATE0, TSTATE1);
++        MSG1 = vsha512su1q_u64(vsha512su0q_u64(MSG1, MSG2), MSG0, vextq_u64(MSG5, MSG6, 1));
++
++        // Rounds 4-5
++        MSG_K = vaddq_u64(MSG2, vld1q_u64(&K[2 * 2]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE1);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE0, STATE1, 1), vextq_u64(STATE3, STATE0, 1));
++        STATE1 = vsha512h2q_u64(TSTATE1, STATE3, STATE2);
++        STATE3 = vaddq_u64(STATE3, TSTATE1);
++        MSG2 = vsha512su1q_u64(vsha512su0q_u64(MSG2, MSG3), MSG1, vextq_u64(MSG6, MSG7, 1));
++
++        // Rounds 6-7
++        MSG_K = vaddq_u64(MSG3, vld1q_u64(&K[2 * 3]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE0);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE3, STATE0, 1), vextq_u64(STATE2, STATE3, 1));
++        STATE0 = vsha512h2q_u64(TSTATE1, STATE2, STATE1);
++        STATE2 = vaddq_u64(STATE2, TSTATE1);
++        MSG3 = vsha512su1q_u64(vsha512su0q_u64(MSG3, MSG4), MSG2, vextq_u64(MSG7, MSG0, 1));
++
++        // Rounds 8-9
++        MSG_K = vaddq_u64(MSG4, vld1q_u64(&K[2 * 4]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE3);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE2, STATE3, 1), vextq_u64(STATE1, STATE2, 1));
++        STATE3 = vsha512h2q_u64(TSTATE1, STATE1, STATE0);
++        STATE1 = vaddq_u64(STATE1, TSTATE1);
++        MSG4 = vsha512su1q_u64(vsha512su0q_u64(MSG4, MSG5), MSG3, vextq_u64(MSG0, MSG1, 1));
++
++        // Rounds 10-11
++        MSG_K = vaddq_u64(MSG5, vld1q_u64(&K[2 * 5]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE2);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE1, STATE2, 1), vextq_u64(STATE0, STATE1, 1));
++        STATE2 = vsha512h2q_u64(TSTATE1, STATE0, STATE3);
++        STATE0 = vaddq_u64(STATE0, TSTATE1);
++        MSG5 = vsha512su1q_u64(vsha512su0q_u64(MSG5, MSG6), MSG4, vextq_u64(MSG1, MSG2, 1));
++
++        // Rounds 12-13
++        MSG_K = vaddq_u64(MSG6, vld1q_u64(&K[2 * 6]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE1);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE0, STATE1, 1), vextq_u64(STATE3, STATE0, 1));
++        STATE1 = vsha512h2q_u64(TSTATE1, STATE3, STATE2);
++        STATE3 = vaddq_u64(STATE3, TSTATE1);
++        MSG6 = vsha512su1q_u64(vsha512su0q_u64(MSG6, MSG7), MSG5, vextq_u64(MSG2, MSG3, 1));
++
++        // Rounds 14-15
++        MSG_K = vaddq_u64(MSG7, vld1q_u64(&K[2 * 7]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE0);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE3, STATE0, 1), vextq_u64(STATE2, STATE3, 1));
++        STATE0 = vsha512h2q_u64(TSTATE1, STATE2, STATE1);
++        STATE2 = vaddq_u64(STATE2, TSTATE1);
++        MSG7 = vsha512su1q_u64(vsha512su0q_u64(MSG7, MSG0), MSG6, vextq_u64(MSG3, MSG4, 1));
++
++        // Rounds 16-17
++        MSG_K = vaddq_u64(MSG0, vld1q_u64(&K[2 * 8]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE3);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE2, STATE3, 1), vextq_u64(STATE1, STATE2, 1));
++        STATE3 = vsha512h2q_u64(TSTATE1, STATE1, STATE0);
++        STATE1 = vaddq_u64(STATE1, TSTATE1);
++        MSG0 = vsha512su1q_u64(vsha512su0q_u64(MSG0, MSG1), MSG7, vextq_u64(MSG4, MSG5, 1));
++
++        // Rounds 18-19
++        MSG_K = vaddq_u64(MSG1, vld1q_u64(&K[2 * 9]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE2);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE1, STATE2, 1), vextq_u64(STATE0, STATE1, 1));
++        STATE2 = vsha512h2q_u64(TSTATE1, STATE0, STATE3);
++        STATE0 = vaddq_u64(STATE0, TSTATE1);
++        MSG1 = vsha512su1q_u64(vsha512su0q_u64(MSG1, MSG2), MSG0, vextq_u64(MSG5, MSG6, 1));
++
++        // Rounds 20-21
++        MSG_K = vaddq_u64(MSG2, vld1q_u64(&K[2 * 10]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE1);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE0, STATE1, 1), vextq_u64(STATE3, STATE0, 1));
++        STATE1 = vsha512h2q_u64(TSTATE1, STATE3, STATE2);
++        STATE3 = vaddq_u64(STATE3, TSTATE1);
++        MSG2 = vsha512su1q_u64(vsha512su0q_u64(MSG2, MSG3), MSG1, vextq_u64(MSG6, MSG7, 1));
++
++        // Rounds 22-23
++        MSG_K = vaddq_u64(MSG3, vld1q_u64(&K[2 * 11]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE0);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE3, STATE0, 1), vextq_u64(STATE2, STATE3, 1));
++        STATE0 = vsha512h2q_u64(TSTATE1, STATE2, STATE1);
++        STATE2 = vaddq_u64(STATE2, TSTATE1);
++        MSG3 = vsha512su1q_u64(vsha512su0q_u64(MSG3, MSG4), MSG2, vextq_u64(MSG7, MSG0, 1));
++
++        // Rounds 24-25
++        MSG_K = vaddq_u64(MSG4, vld1q_u64(&K[2 * 12]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE3);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE2, STATE3, 1), vextq_u64(STATE1, STATE2, 1));
++        STATE3 = vsha512h2q_u64(TSTATE1, STATE1, STATE0);
++        STATE1 = vaddq_u64(STATE1, TSTATE1);
++        MSG4 = vsha512su1q_u64(vsha512su0q_u64(MSG4, MSG5), MSG3, vextq_u64(MSG0, MSG1, 1));
++
++        // Rounds 26-27
++        MSG_K = vaddq_u64(MSG5, vld1q_u64(&K[2 * 13]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE2);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE1, STATE2, 1), vextq_u64(STATE0, STATE1, 1));
++        STATE2 = vsha512h2q_u64(TSTATE1, STATE0, STATE3);
++        STATE0 = vaddq_u64(STATE0, TSTATE1);
++        MSG5 = vsha512su1q_u64(vsha512su0q_u64(MSG5, MSG6), MSG4, vextq_u64(MSG1, MSG2, 1));
++
++        // Rounds 28-29
++        MSG_K = vaddq_u64(MSG6, vld1q_u64(&K[2 * 14]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE1);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE0, STATE1, 1), vextq_u64(STATE3, STATE0, 1));
++        STATE1 = vsha512h2q_u64(TSTATE1, STATE3, STATE2);
++        STATE3 = vaddq_u64(STATE3, TSTATE1);
++        MSG6 = vsha512su1q_u64(vsha512su0q_u64(MSG6, MSG7), MSG5, vextq_u64(MSG2, MSG3, 1));
++
++        // Rounds 30-31
++        MSG_K = vaddq_u64(MSG7, vld1q_u64(&K[2 * 15]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE0);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE3, STATE0, 1), vextq_u64(STATE2, STATE3, 1));
++        STATE0 = vsha512h2q_u64(TSTATE1, STATE2, STATE1);
++        STATE2 = vaddq_u64(STATE2, TSTATE1);
++        MSG7 = vsha512su1q_u64(vsha512su0q_u64(MSG7, MSG0), MSG6, vextq_u64(MSG3, MSG4, 1));
++
++        // Rounds 32-33
++        MSG_K = vaddq_u64(MSG0, vld1q_u64(&K[2 * 16]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE3);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE2, STATE3, 1), vextq_u64(STATE1, STATE2, 1));
++        STATE3 = vsha512h2q_u64(TSTATE1, STATE1, STATE0);
++        STATE1 = vaddq_u64(STATE1, TSTATE1);
++        MSG0 = vsha512su1q_u64(vsha512su0q_u64(MSG0, MSG1), MSG7, vextq_u64(MSG4, MSG5, 1));
++
++        // Rounds 34-35
++        MSG_K = vaddq_u64(MSG1, vld1q_u64(&K[2 * 17]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE2);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE1, STATE2, 1), vextq_u64(STATE0, STATE1, 1));
++        STATE2 = vsha512h2q_u64(TSTATE1, STATE0, STATE3);
++        STATE0 = vaddq_u64(STATE0, TSTATE1);
++        MSG1 = vsha512su1q_u64(vsha512su0q_u64(MSG1, MSG2), MSG0, vextq_u64(MSG5, MSG6, 1));
++
++        // Rounds 36-37
++        MSG_K = vaddq_u64(MSG2, vld1q_u64(&K[2 * 18]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE1);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE0, STATE1, 1), vextq_u64(STATE3, STATE0, 1));
++        STATE1 = vsha512h2q_u64(TSTATE1, STATE3, STATE2);
++        STATE3 = vaddq_u64(STATE3, TSTATE1);
++        MSG2 = vsha512su1q_u64(vsha512su0q_u64(MSG2, MSG3), MSG1, vextq_u64(MSG6, MSG7, 1));
++
++        // Rounds 38-39
++        MSG_K = vaddq_u64(MSG3, vld1q_u64(&K[2 * 19]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE0);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE3, STATE0, 1), vextq_u64(STATE2, STATE3, 1));
++        STATE0 = vsha512h2q_u64(TSTATE1, STATE2, STATE1);
++        STATE2 = vaddq_u64(STATE2, TSTATE1);
++        MSG3 = vsha512su1q_u64(vsha512su0q_u64(MSG3, MSG4), MSG2, vextq_u64(MSG7, MSG0, 1));
++
++        // Rounds 40-41
++        MSG_K = vaddq_u64(MSG4, vld1q_u64(&K[2 * 20]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE3);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE2, STATE3, 1), vextq_u64(STATE1, STATE2, 1));
++        STATE3 = vsha512h2q_u64(TSTATE1, STATE1, STATE0);
++        STATE1 = vaddq_u64(STATE1, TSTATE1);
++        MSG4 = vsha512su1q_u64(vsha512su0q_u64(MSG4, MSG5), MSG3, vextq_u64(MSG0, MSG1, 1));
++
++        // Rounds 42-43
++        MSG_K = vaddq_u64(MSG5, vld1q_u64(&K[2 * 21]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE2);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE1, STATE2, 1), vextq_u64(STATE0, STATE1, 1));
++        STATE2 = vsha512h2q_u64(TSTATE1, STATE0, STATE3);
++        STATE0 = vaddq_u64(STATE0, TSTATE1);
++        MSG5 = vsha512su1q_u64(vsha512su0q_u64(MSG5, MSG6), MSG4, vextq_u64(MSG1, MSG2, 1));
++
++        // Rounds 44-45
++        MSG_K = vaddq_u64(MSG6, vld1q_u64(&K[2 * 22]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE1);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE0, STATE1, 1), vextq_u64(STATE3, STATE0, 1));
++        STATE1 = vsha512h2q_u64(TSTATE1, STATE3, STATE2);
++        STATE3 = vaddq_u64(STATE3, TSTATE1);
++        MSG6 = vsha512su1q_u64(vsha512su0q_u64(MSG6, MSG7), MSG5, vextq_u64(MSG2, MSG3, 1));
++
++        // Rounds 46-47
++        MSG_K = vaddq_u64(MSG7, vld1q_u64(&K[2 * 23]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE0);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE3, STATE0, 1), vextq_u64(STATE2, STATE3, 1));
++        STATE0 = vsha512h2q_u64(TSTATE1, STATE2, STATE1);
++        STATE2 = vaddq_u64(STATE2, TSTATE1);
++        MSG7 = vsha512su1q_u64(vsha512su0q_u64(MSG7, MSG0), MSG6, vextq_u64(MSG3, MSG4, 1));
++
++        // Rounds 48-49
++        MSG_K = vaddq_u64(MSG0, vld1q_u64(&K[2 * 24]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE3);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE2, STATE3, 1), vextq_u64(STATE1, STATE2, 1));
++        STATE3 = vsha512h2q_u64(TSTATE1, STATE1, STATE0);
++        STATE1 = vaddq_u64(STATE1, TSTATE1);
++        MSG0 = vsha512su1q_u64(vsha512su0q_u64(MSG0, MSG1), MSG7, vextq_u64(MSG4, MSG5, 1));
++
++        // Rounds 50-51
++        MSG_K = vaddq_u64(MSG1, vld1q_u64(&K[2 * 25]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE2);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE1, STATE2, 1), vextq_u64(STATE0, STATE1, 1));
++        STATE2 = vsha512h2q_u64(TSTATE1, STATE0, STATE3);
++        STATE0 = vaddq_u64(STATE0, TSTATE1);
++        MSG1 = vsha512su1q_u64(vsha512su0q_u64(MSG1, MSG2), MSG0, vextq_u64(MSG5, MSG6, 1));
++
++        // Rounds 52-53
++        MSG_K = vaddq_u64(MSG2, vld1q_u64(&K[2 * 26]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE1);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE0, STATE1, 1), vextq_u64(STATE3, STATE0, 1));
++        STATE1 = vsha512h2q_u64(TSTATE1, STATE3, STATE2);
++        STATE3 = vaddq_u64(STATE3, TSTATE1);
++        MSG2 = vsha512su1q_u64(vsha512su0q_u64(MSG2, MSG3), MSG1, vextq_u64(MSG6, MSG7, 1));
++
++        // Rounds 54-55
++        MSG_K = vaddq_u64(MSG3, vld1q_u64(&K[2 * 27]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE0);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE3, STATE0, 1), vextq_u64(STATE2, STATE3, 1));
++        STATE0 = vsha512h2q_u64(TSTATE1, STATE2, STATE1);
++        STATE2 = vaddq_u64(STATE2, TSTATE1);
++        MSG3 = vsha512su1q_u64(vsha512su0q_u64(MSG3, MSG4), MSG2, vextq_u64(MSG7, MSG0, 1));
++
++        // Rounds 56-57
++        MSG_K = vaddq_u64(MSG4, vld1q_u64(&K[2 * 28]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE3);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE2, STATE3, 1), vextq_u64(STATE1, STATE2, 1));
++        STATE3 = vsha512h2q_u64(TSTATE1, STATE1, STATE0);
++        STATE1 = vaddq_u64(STATE1, TSTATE1);
++        MSG4 = vsha512su1q_u64(vsha512su0q_u64(MSG4, MSG5), MSG3, vextq_u64(MSG0, MSG1, 1));
++
++        // Rounds 58-59
++        MSG_K = vaddq_u64(MSG5, vld1q_u64(&K[2 * 29]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE2);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE1, STATE2, 1), vextq_u64(STATE0, STATE1, 1));
++        STATE2 = vsha512h2q_u64(TSTATE1, STATE0, STATE3);
++        STATE0 = vaddq_u64(STATE0, TSTATE1);
++        MSG5 = vsha512su1q_u64(vsha512su0q_u64(MSG5, MSG6), MSG4, vextq_u64(MSG1, MSG2, 1));
++
++        // Rounds 60-61
++        MSG_K = vaddq_u64(MSG6, vld1q_u64(&K[2 * 30]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE1);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE0, STATE1, 1), vextq_u64(STATE3, STATE0, 1));
++        STATE1 = vsha512h2q_u64(TSTATE1, STATE3, STATE2);
++        STATE3 = vaddq_u64(STATE3, TSTATE1);
++        MSG6 = vsha512su1q_u64(vsha512su0q_u64(MSG6, MSG7), MSG5, vextq_u64(MSG2, MSG3, 1));
++
++        // Rounds 62-63
++        MSG_K = vaddq_u64(MSG7, vld1q_u64(&K[2 * 31]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE0);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE3, STATE0, 1), vextq_u64(STATE2, STATE3, 1));
++        STATE0 = vsha512h2q_u64(TSTATE1, STATE2, STATE1);
++        STATE2 = vaddq_u64(STATE2, TSTATE1);
++        MSG7 = vsha512su1q_u64(vsha512su0q_u64(MSG7, MSG0), MSG6, vextq_u64(MSG3, MSG4, 1));
++
++        // Rounds 64-65
++        MSG_K = vaddq_u64(MSG0, vld1q_u64(&K[2 * 32]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE3);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE2, STATE3, 1), vextq_u64(STATE1, STATE2, 1));
++        STATE3 = vsha512h2q_u64(TSTATE1, STATE1, STATE0);
++        STATE1 = vaddq_u64(STATE1, TSTATE1);
++
++        // Rounds 66-67
++        MSG_K = vaddq_u64(MSG1, vld1q_u64(&K[2 * 33]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE2);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE1, STATE2, 1), vextq_u64(STATE0, STATE1, 1));
++        STATE2 = vsha512h2q_u64(TSTATE1, STATE0, STATE3);
++        STATE0 = vaddq_u64(STATE0, TSTATE1);
++
++        // Rounds 68-69
++        MSG_K = vaddq_u64(MSG2, vld1q_u64(&K[2 * 34]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE1);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE0, STATE1, 1), vextq_u64(STATE3, STATE0, 1));
++        STATE1 = vsha512h2q_u64(TSTATE1, STATE3, STATE2);
++        STATE3 = vaddq_u64(STATE3, TSTATE1);
++
++        // Rounds 70-71
++        MSG_K = vaddq_u64(MSG3, vld1q_u64(&K[2 * 35]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE0);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE3, STATE0, 1), vextq_u64(STATE2, STATE3, 1));
++        STATE0 = vsha512h2q_u64(TSTATE1, STATE2, STATE1);
++        STATE2 = vaddq_u64(STATE2, TSTATE1);
++
++        // Rounds 72-73
++        MSG_K = vaddq_u64(MSG4, vld1q_u64(&K[2 * 36]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE3);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE2, STATE3, 1), vextq_u64(STATE1, STATE2, 1));
++        STATE3 = vsha512h2q_u64(TSTATE1, STATE1, STATE0);
++        STATE1 = vaddq_u64(STATE1, TSTATE1);
++
++        // Rounds 74-75
++        MSG_K = vaddq_u64(MSG5, vld1q_u64(&K[2 * 37]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE2);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE1, STATE2, 1), vextq_u64(STATE0, STATE1, 1));
++        STATE2 = vsha512h2q_u64(TSTATE1, STATE0, STATE3);
++        STATE0 = vaddq_u64(STATE0, TSTATE1);
++
++        // Rounds 76-77
++        MSG_K = vaddq_u64(MSG6, vld1q_u64(&K[2 * 38]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE1);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE0, STATE1, 1), vextq_u64(STATE3, STATE0, 1));
++        STATE1 = vsha512h2q_u64(TSTATE1, STATE3, STATE2);
++        STATE3 = vaddq_u64(STATE3, TSTATE1);
++
++        // Rounds 78-79
++        MSG_K = vaddq_u64(MSG7, vld1q_u64(&K[2 * 39]));
++        TSTATE0 = vaddq_u64(vextq_u64(MSG_K, MSG_K, 1), STATE0);
++        TSTATE1 = vsha512hq_u64(TSTATE0, vextq_u64(STATE3, STATE0, 1), vextq_u64(STATE2, STATE3, 1));
++        STATE0 = vsha512h2q_u64(TSTATE1, STATE2, STATE1);
++        STATE2 = vaddq_u64(STATE2, TSTATE1);
++
++        // Add back to state
++        STATE0 = vaddq_u64(STATE0, AB_SAVE);
++        STATE1 = vaddq_u64(STATE1, CD_SAVE);
++        STATE2 = vaddq_u64(STATE2, EF_SAVE);
++        STATE3 = vaddq_u64(STATE3, GH_SAVE);
++
++        input += 128;
++        num_blks--;
++    }
++
++    // Save state
++    vst1q_u64(&digest[0], STATE0);
++    vst1q_u64(&digest[2], STATE1);
++    vst1q_u64(&digest[4], STATE2);
++    vst1q_u64(&digest[6], STATE3);
++}
++
++#endif
