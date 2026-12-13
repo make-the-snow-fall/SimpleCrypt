@@ -376,4 +376,92 @@ namespace vcandroid
 			done += (size_t) written;
 		}
 	}
+
+	DescriptorRawBlockDevice::DescriptorRawBlockDevice (int borrowedHandle, uint64_t sizeHint)
+		: handle_ (-1), size_ (0), writable_ (false)
+	{
+		int descriptor = dup (borrowedHandle);
+
+		if (descriptor == -1)
+			throw fat::Error ("unable to duplicate the selected SAF document descriptor");
+
+		auto fail = [descriptor] (const char *message)
+		{
+			close (descriptor);
+			throw fat::Error (message);
+		};
+
+		int flags = fcntl (descriptor, F_GETFL);
+		if (flags == -1)
+			fail ("unable to inspect the selected SAF document descriptor");
+
+		off_t currentOffset = lseek (descriptor, 0, SEEK_CUR);
+		if (currentOffset == (off_t) -1)
+			fail ("the selected SAF document does not support random access");
+
+		struct stat statData;
+		if (fstat (descriptor, &statData) != 0)
+			fail ("unable to read the selected SAF document size");
+
+		if (statData.st_size > 0)
+			size_ = (uint64_t) statData.st_size;
+		else if (sizeHint > 0)
+			size_ = sizeHint;
+		else
+		{
+			off_t endOffset = lseek (descriptor, 0, SEEK_END);
+			if (endOffset == (off_t) -1)
+				fail ("the selected SAF document size is unavailable");
+
+			size_ = (uint64_t) endOffset;
+		}
+
+		if (lseek (descriptor, currentOffset, SEEK_SET) == (off_t) -1)
+			fail ("unable to restore the selected SAF document position");
+
+		if (size_ == 0)
+			fail ("the selected SAF document is empty");
+
+		writable_ = (flags & O_ACCMODE) != O_RDONLY;
+		handle_ = descriptor;
+	}
+
+	DescriptorRawBlockDevice::~DescriptorRawBlockDevice ()
+	{
+		if (handle_ != -1)
+			close (handle_);
+	}
+
+	void DescriptorRawBlockDevice::Read (uint64_t offset, uint8_t *buffer, size_t length)
+	{
+		if (offset > size_ || length > size_ - offset)
+			throw fat::Error ("read beyond the end of the selected SAF document");
+
+		size_t done = 0;
+		while (done < length)
+		{
+			ssize_t count = pread (handle_, buffer + done, length - done, (off_t) (offset + done));
+			if (count <= 0)
+				throw fat::Error ("unable to read the selected SAF document at this offset");
+			done += (size_t) count;
+		}
+	}
+
+	void DescriptorRawBlockDevice::Write (uint64_t offset, const uint8_t *buffer, size_t length)
+	{
+		if (IsVolumeReadOnly () || !writable_)
+			throw fat::Error ("the selected SAF document is read-only");
+
+		if (offset > size_ || length > size_ - offset)
+			throw fat::Error ("write beyond the end of the selected SAF document");
+
+		size_t done = 0;
+		while (done < length)
+		{
+			ssize_t count = pwrite (handle_, buffer + done, length - done, (off_t) (offset + done));
+			if (count <= 0)
+				throw fat::Error ("unable to write the selected SAF document at this offset");
+			done += (size_t) count;
+		}
+	}
 }

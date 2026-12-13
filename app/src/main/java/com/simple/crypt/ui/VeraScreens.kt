@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import android.hardware.usb.UsbDevice
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -137,12 +138,17 @@ private fun BusyOverlay(label: String) {
 private fun HomeScreen(state: UiState, viewModel: VeraViewModel) {
     var showCreate by remember { mutableStateOf(false) }
     var pendingFile by remember { mutableStateOf<File?>(null) }
+    var pendingSafUri by remember { mutableStateOf<Uri?>(null) }
     var selectedPartition by remember { mutableStateOf<PartitionInfo?>(null) }
     var usbPasswordRequested by remember { mutableStateOf(false) }
 
     val importContainerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let(viewModel::importContainer) }
+
+    val safContainerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> pendingSafUri = uri }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -361,6 +367,20 @@ private fun HomeScreen(state: UiState, viewModel: VeraViewModel) {
                 }
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { safContainerLauncher.launch(arrayOf("*/*")) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Description, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("从其他位置直接打开容器 (SAF)")
+            }
+            Text(
+                text = "使用系统文件选择器授权，直接在应用内浏览；不会复制到本机容器目录。需要文件提供方支持随机访问，写入还要求文档可写。只读模式会以只读方式打开；SAF 不使用 Root 挂载。",
+                style = MaterialTheme.typography.bodySmall
+            )
+
             Spacer(modifier = Modifier.height(10.dp))
 
             Text("本机容器", style = MaterialTheme.typography.titleMedium)
@@ -427,6 +447,17 @@ private fun HomeScreen(state: UiState, viewModel: VeraViewModel) {
             onConfirm = { password, pim, backup ->
                 pendingFile = null
                 viewModel.openContainer(file, password, pim, backup)
+            }
+        )
+    }
+
+    pendingSafUri?.let { uri ->
+        PasswordDialog(
+            title = "打开 SAF 容器",
+            onDismiss = { pendingSafUri = null },
+            onConfirm = { password, pim, backup ->
+                pendingSafUri = null
+                viewModel.openSafContainer(uri, password, pim, backup)
             }
         )
     }
@@ -870,6 +901,10 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let(viewModel::importFile) }
 
+    val systemFileManagerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { }
+
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("*/*")
     ) { uri ->
@@ -915,6 +950,27 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
                         text = "卷大小 ${formatSize(browser.volumeInfo.size)} · 扇区 ${browser.volumeInfo.sectorSize} 字节",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (!state.rootBrowsing) {
+                        Text(
+                            text = "已向 SAF 提供当前卷。可点下方按钮打开系统文件界面；卷关闭后访问会结束。部分 MIUI 文件管理器可能不显示第三方 SAF 卷。",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (!state.rootBrowsing) {
+                OutlinedButton(
+                    onClick = {
+                        viewModel.activeDocumentsTreeUri()?.let(systemFileManagerLauncher::launch)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Folder, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("用系统文件界面浏览此卷")
                 }
             }
 

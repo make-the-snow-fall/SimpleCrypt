@@ -136,6 +136,15 @@ object VeraCryptNative {
         useBackupHeader: Boolean
     ): Long
 
+    /** Opens a seekable file descriptor granted by the Storage Access Framework. */
+    external fun nativeOpenFdVolume(
+        fd: Int,
+        sizeHint: Long,
+        password: ByteArray,
+        pim: Int,
+        useBackupHeader: Boolean
+    ): Long
+
     /**
      * Opens a volume stored on a USB mass storage device. [blockDevice] is a
      * com.simple.crypt.usb.UsbBlockDevice and stays owned by the native session,

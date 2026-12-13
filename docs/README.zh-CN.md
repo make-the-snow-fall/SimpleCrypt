@@ -10,6 +10,8 @@ SimpleCrypt 是一款独立的 Android VeraCrypt 容器创建与浏览应用。�
 
 - 创建和管理基于文件的 VeraCrypt 容器。
 - 使用密码和 PIM 打开容器，浏览目录和文件，并导入/导出文件。
+- 可通过 Storage Access Framework (SAF) 直接打开文件提供方中的容器，无需复制到应用容器目录；内容仍在应用内浏览。
+- 通过 DocumentsProvider 把当前已解锁的应用内卷提供给支持 SAF 的文件管理器，按需读写，不在磁盘暂存明文。
 - 在支持的用户态文件系统中创建、重命名和删除条目。
 - 通过 Android USB Host 访问 USB 大容量存储设备，采用 BOT/SCSI。
 - 通过内置用户态文件系统实现浏览 FAT 和 exFAT 卷。
@@ -22,7 +24,10 @@ SimpleCrypt 是一款独立的 Android VeraCrypt 容器创建与浏览应用。�
 flowchart TD
     UI["Jetpack Compose 界面"] --> VM["VeraViewModel"]
     VM --> SESSION["VeraCryptSession / VolumeCreation"]
+    VM --> SAF["Android SAF / ContentResolver"]
+    SAF --> SESSION
     VM --> USB["Android USB Host / BOT-SCSI"]
+    SESSION --> DOCS["DocumentsProvider / 代理文件描述符"]
     SESSION --> JNI["JNI 桥接层"]
     USB --> JNI
     JNI --> LIB["libveracrypt.so"]
@@ -36,7 +41,7 @@ flowchart TD
     KERNEL --> MOUNT["/sdcard/SimpleCrypt/mounts"]
 ~~~
 
-普通路径由应用进程解密并读取卷数据。Root 模式会请求 Root 管理器授权，通过内核 dm-crypt 建立映射，再由 Android 内核挂载解密后的文件系统。
+普通路径由应用进程解密并读取卷数据。通过 SAF 打开的容器会把已授权且支持随机访问的文件描述符交给原生卷后端，无需中间复制，并在应用内浏览。用户态卷保持解锁时，DocumentsProvider 会按需向支持 SAF 的文件管理器提供卷内文件；关闭卷后会撤销该入口。浏览页也可以打开 Android 系统 SAF 目录选择界面，并定位到当前卷；厂商文件管理器是否显示第三方文档源取决于系统实现。Root 模式会请求 Root 管理器授权，通过内核 dm-crypt 建立映射，再由 Android 内核挂载解密后的文件系统；Root 挂载不通过该 provider 暴露。
 
 ## Root 模式
 
@@ -118,6 +123,8 @@ adb -s <serial> install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
 
 ## 当前限制
 
+- SAF 直接打开要求文件提供方支持可随机访问的文件描述符；不支持随机访问的提供方需要先导入本地副本。读写模式还要求提供方允许写入；用户态只读设置会以只读方式打开。SAF 文档在应用内浏览，不能使用 Root 挂载。
+- DocumentsProvider 仅暴露当前已解锁的用户态卷，关闭卷后入口会消失。浏览页按钮可打开系统 SAF 目录选择界面并定位到当前卷；小米自带文件管理器仍可能不显示第三方 provider。
 - Root 挂载仅支持可由单个 dm-crypt 算法表示的卷，不支持多算法级联。
 - Root 挂载为读写模式。
 - 内置用户态文件系统支持 FAT 和 exFAT；这不代表支持 Android 内核中的所有文件系统。

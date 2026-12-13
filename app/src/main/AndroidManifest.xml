@@ -29,6 +29,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Exposes only the currently unlocked volume through the system SAF picker. -->
+        <provider
+            android:name=".storage.VeraDocumentsProvider"
+            android:authorities="${applicationId}.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
         <!-- Hands a decrypted copy of a file to another app without exposing a
              public directory: the copy lives in cacheDir/exports and is granted
              read access per intent. -->

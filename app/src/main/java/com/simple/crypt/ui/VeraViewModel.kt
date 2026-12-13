@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.simple.crypt.storage.ActiveVolumeRegistry
 import com.simple.crypt.usb.PartitionInfo
 import com.simple.crypt.usb.PartitionTable
 import com.simple.crypt.usb.UsbBlockDevice
@@ -113,6 +114,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
+        ActiveVolumeRegistry.initialize(application)
         clearExportCache()
         installCrashCleanup()
         refresh()
@@ -791,6 +793,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         pim: Int,
         useBackupHeader: Boolean
     ) {
+        val readOnly = _state.value.readOnly
         val pending = pendingUsb
 
         if (pending == null) {
@@ -854,7 +857,13 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                         throw e
                     }
 
-                    VeraCryptSession.openUsb(blockDevice, password, pim, useBackupHeader)
+                    VeraCryptSession.openUsb(
+                        blockDevice,
+                        password,
+                        pim,
+                        useBackupHeader,
+                        readOnly
+                    )
                 }
 
                 closeSessionQuietly()
@@ -866,6 +875,8 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                     buildBrowserState(opened, "/", fsInfo)
                 }
 
+                val volumeLabel = pending.device.productName ?: pending.device.deviceName
+                ActiveVolumeRegistry.publish(getApplication(), opened, volumeLabel, readOnly)
                 _state.update { it.copy(browser = browser) }
             } catch (e: Exception) {
                 setMessage(describe(e))
@@ -980,6 +991,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
     // --- opening ------------------------------------------------------------
 
     fun openContainer(file: File, password: CharArray, pim: Int, useBackupHeader: Boolean) {
+        val readOnly = _state.value.readOnly
         viewModelScope.launch {
             setBusy(true, "正在打开容器…")
             try {
@@ -1001,7 +1013,8 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                         path = file.absolutePath,
                         password = password,
                         pim = pim,
-                        useBackupHeader = useBackupHeader
+                        useBackupHeader = useBackupHeader,
+                        readOnly = readOnly
                     )
                 }
 
@@ -1016,6 +1029,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                     buildBrowserState(opened, "/", fsInfo)
                 }
 
+                ActiveVolumeRegistry.publish(getApplication(), opened, file.name, readOnly)
                 _state.update { it.copy(browser = browser) }
             } catch (e: Exception) {
                 setMessage(describe(e))
@@ -1025,6 +1039,62 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    fun openSafContainer(uri: Uri, password: CharArray, pim: Int, useBackupHeader: Boolean) {
+        val readOnly = _state.value.readOnly
+        viewModelScope.launch {
+            setBusy(true, "正在从文件选择器打开容器…")
+            try {
+                val label = withContext(Dispatchers.IO) {
+                    queryDisplayName(uri) ?: "SAF volume"
+                }
+                val opened = withContext(Dispatchers.IO) {
+                    val resolver = getApplication<Application>().contentResolver
+                    val mode = if (readOnly) "r" else "rw"
+                    val descriptor = resolver.openFileDescriptor(uri, mode)
+                        ?: throw IllegalStateException("无法打开所选文档")
+
+                    descriptor.use { pfd ->
+                        val sizeHint = queryDocumentSize(uri) ?: pfd.statSize
+                        VeraCryptSession.openSafDocument(
+                            fd = pfd.fd,
+                            sizeHint = sizeHint.coerceAtLeast(0L),
+                            uri = uri.toString(),
+                            password = password,
+                            pim = pim,
+                            useBackupHeader = useBackupHeader,
+                            readOnly = readOnly
+                        )
+                    }
+                }
+
+                closeSessionQuietly()
+                session = opened
+
+                val browser = withContext(Dispatchers.IO) {
+                    val fsInfo = opened.mount()
+                    mountedFsInfo = fsInfo
+                    buildBrowserState(opened, "/", fsInfo)
+                }
+
+                ActiveVolumeRegistry.publish(getApplication(), opened, label, readOnly)
+                _state.update {
+                    it.copy(
+                        browser = browser,
+                        rootBrowsing = false,
+                        activeRootMount = null
+                    )
+                }
+            } catch (e: Exception) {
+                setMessage(describe(e))
+            } finally {
+                password.fill('\u0000')
+                setBusy(false)
+            }
+        }
+    }
+
+    fun activeDocumentsTreeUri(): Uri? = ActiveVolumeRegistry.activeTreeUri()
 
     fun closeSession() {
         viewModelScope.launch {
@@ -1059,7 +1129,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         mountedFsInfo = null
         withContext(Dispatchers.IO) {
             try {
-                current.close()
+                if (ActiveVolumeRegistry.retire(current)) current.close()
             } catch (_: Exception) {
                 // Nothing useful can be done while tearing down.
             }
@@ -1354,6 +1424,20 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    private fun queryDocumentSize(uri: Uri): Long? {
+        val resolver = getApplication<Application>().contentResolver
+        resolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                    if (index >= 0 && !cursor.isNull(index)) {
+                        return cursor.getLong(index).takeIf { it > 0L }
+                    }
+                }
+            }
+        return null
+    }
+
     private fun queryDisplayName(uri: Uri): String? {
         val resolver = getApplication<Application>().contentResolver
 
@@ -1426,7 +1510,9 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
-        session?.close()
+        session?.let { current ->
+            if (ActiveVolumeRegistry.retire(current)) current.close()
+        }
         session = null
 
         // The view model is torn down when the activity finishes for good, which

@@ -10,6 +10,8 @@ SimpleCrypt is an independent Android app for creating and browsing VeraCrypt vo
 
 - Create and manage file-backed VeraCrypt containers.
 - Open containers with a password and PIM, browse directories and files, and import/export files.
+- Open a container directly from a Storage Access Framework (SAF) provider without copying it into the app's container directory; browsing remains in the app.
+- Share an unlocked in-app volume with SAF-capable file browsers through a document provider, without staging decrypted files on disk.
 - Create, rename, and delete entries in supported user-space filesystems.
 - Access USB mass-storage devices through Android USB Host using BOT/SCSI.
 - Browse FAT and exFAT volumes through the bundled user-space filesystem implementations.
@@ -22,7 +24,10 @@ SimpleCrypt is an independent Android app for creating and browsing VeraCrypt vo
 flowchart TD
     UI["Jetpack Compose UI"] --> VM["VeraViewModel"]
     VM --> SESSION["VeraCryptSession / VolumeCreation"]
+    VM --> SAF["Android SAF / ContentResolver"]
+    SAF --> SESSION
     VM --> USB["Android USB Host / BOT-SCSI"]
+    SESSION --> DOCS["DocumentsProvider / proxy descriptors"]
     SESSION --> JNI["JNI bridge"]
     USB --> JNI
     JNI --> LIB["libveracrypt.so"]
@@ -36,7 +41,7 @@ flowchart TD
     KERNEL --> MOUNT["/sdcard/SimpleCrypt/mounts"]
 ~~~
 
-The regular path decrypts and reads volume data inside the app process. Root mode asks a superuser manager to configure a kernel dm-crypt mapping and mounts the decrypted filesystem through the Android kernel.
+The regular path decrypts and reads volume data inside the app process. SAF-opened containers pass an authorized, seekable file descriptor to the native volume backend and are browsed in the app without an intermediate copy. While a user-space volume remains unlocked, the DocumentsProvider exposes its files to SAF-capable file browsers on demand; closing the volume removes the provider root. The Browser screen can open Android's system SAF tree picker at the active volume root. Whether a manufacturer's file manager lists third-party document providers depends on that system app. Root mode asks a superuser manager to configure a kernel dm-crypt mapping and mounts the decrypted filesystem through the Android kernel; Root mounts are not exposed by the provider.
 
 ## Root mode
 
@@ -118,6 +123,8 @@ Run JVM unit tests with:
 
 ## Current limitations
 
+- SAF direct open requires a document provider that offers a seekable file descriptor; providers that do not support random access require importing a local copy. Read-write mode also requires provider write access; the user-space read-only setting opens the document read-only. SAF documents are browsed in-app and cannot use Root mounting.
+- The DocumentsProvider exposes only the active user-space volume and withdraws its root when that volume closes. The Browser screen can open the system SAF tree picker at that volume; Xiaomi's built-in file manager may still hide third-party roots.
 - Root mounting supports only volumes representable by a single dm-crypt cipher; cascaded ciphers are unsupported.
 - Root mounts are read-write.
 - The bundled user-space filesystem path supports FAT and exFAT; this does not imply support for every filesystem available in Android kernels.

@@ -540,6 +540,42 @@ extern "C"
 		}
 	}
 
+	JNIEXPORT jlong JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeOpenFdVolume (
+		JNIEnv *env, jclass, jint fd, jlong sizeHint, jbyteArray jpassword, jint pim, jboolean useBackupHeader)
+	{
+		try
+		{
+			auto start = std::chrono::steady_clock::now ();
+			VeraCrypt::InitAndroidCore ();
+
+			std::vector <uint8_t> passwordBytes = ToByteVector (env, jpassword);
+			std::shared_ptr <RawBlockDevice> rawDevice (
+				new DescriptorRawBlockDevice (fd, sizeHint > 0 ? (uint64_t) sizeHint : 0));
+			std::shared_ptr <RawVolume> rawVolume = RawVolume::Open (
+				rawDevice, passwordBytes, pim, useBackupHeader);
+
+			std::shared_ptr <Session> session (new Session ());
+			session->rawVolume = rawVolume;
+			session->path = "saf";
+			session->device = std::shared_ptr <fat::BlockDevice> (
+				new EncryptedVolumeBlockDevice (rawVolume));
+			session->sectorSize = rawVolume->SectorSize ();
+			session->dataSize = rawVolume->DataSize ();
+
+			jlong handle = RegisterSession (session);
+			auto elapsed = std::chrono::duration_cast <std::chrono::milliseconds> (
+				std::chrono::steady_clock::now () - start).count ();
+			VeraCrypt::LogTiming ("open-saf", (long long) elapsed,
+				rawVolume->Info ().cipher, rawVolume->Info ().kdf);
+			return handle;
+		}
+		catch (...)
+		{
+			ThrowFromCurrentException (env);
+			return 0;
+		}
+	}
+
 	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeCloseVolume (JNIEnv *env, jclass, jlong handle)
 	{
 		try

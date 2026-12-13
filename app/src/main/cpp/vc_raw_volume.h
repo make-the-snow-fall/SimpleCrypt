@@ -148,6 +148,25 @@ namespace vcandroid
 		int handle_;
 		uint64_t size_;
 	};
+
+	// Raw block device backed by a seekable descriptor granted by the Android
+	// Storage Access Framework. The descriptor is duplicated and owned here.
+	class DescriptorRawBlockDevice : public RawBlockDevice
+	{
+	public:
+		DescriptorRawBlockDevice (int borrowedHandle, uint64_t sizeHint);
+		virtual ~DescriptorRawBlockDevice ();
+
+		virtual uint64_t Size () const { return size_; }
+		virtual uint32_t SectorSize () const { return 512; }
+		virtual void Read (uint64_t offset, uint8_t *buffer, size_t length);
+		virtual void Write (uint64_t offset, const uint8_t *buffer, size_t length);
+
+	private:
+		int handle_;
+		uint64_t size_;
+		bool writable_;
+	};
 }
 
 #endif // VC_RAW_VOLUME_H

@@ -16,7 +16,8 @@ import java.nio.CharBuffer
  */
 class VeraCryptSession private constructor(
     private var handle: Long,
-    val path: String
+    val path: String,
+    val readOnly: Boolean
 ) : Closeable {
 
     val isOpen: Boolean get() = handle != 0L
@@ -163,11 +164,12 @@ class VeraCryptSession private constructor(
             password: CharArray,
             pim: Int = 0,
             keyfiles: List<String> = emptyList(),
-            useBackupHeader: Boolean = false
+            useBackupHeader: Boolean = false,
+            readOnly: Boolean = false
         ): VeraCryptSession {
             val bytes = passwordToUtf8(password)
             try {
-                return open(path, bytes, pim, keyfiles, useBackupHeader)
+                return open(path, bytes, pim, keyfiles, useBackupHeader, readOnly)
             } finally {
                 bytes.fill(0)
             }
@@ -178,7 +180,8 @@ class VeraCryptSession private constructor(
             password: ByteArray,
             pim: Int = 0,
             keyfiles: List<String> = emptyList(),
-            useBackupHeader: Boolean = false
+            useBackupHeader: Boolean = false,
+            readOnly: Boolean = false
         ): VeraCryptSession {
             VeraCryptNative.nativeInit()
             val handle = VeraCryptNative.nativeOpenVolume(
@@ -188,7 +191,7 @@ class VeraCryptSession private constructor(
                 keyfiles.toTypedArray(),
                 useBackupHeader
             )
-            return VeraCryptSession(handle, path)
+            return VeraCryptSession(handle, path, readOnly)
         }
 
         /**
@@ -200,17 +203,39 @@ class VeraCryptSession private constructor(
             path: String,
             password: CharArray,
             pim: Int = 0,
-            useBackupHeader: Boolean = false
+            useBackupHeader: Boolean = false,
+            readOnly: Boolean = false
         ): VeraCryptSession {
             val bytes = passwordToUtf8(password)
             try {
                 VeraCryptNative.nativeInit()
                 val handle = VeraCryptNative.nativeOpenRawFileVolume(path, bytes, pim, useBackupHeader)
-                return VeraCryptSession(handle, path)
+                return VeraCryptSession(handle, path, readOnly)
             } finally {
                 bytes.fill(0)
             }
         }
+
+        /** Opens a container through an already authorized SAF descriptor. */
+        fun openSafDocument(
+            fd: Int,
+            sizeHint: Long,
+            uri: String,
+            password: CharArray,
+            pim: Int = 0,
+            useBackupHeader: Boolean = false,
+            readOnly: Boolean = false
+        ): VeraCryptSession {
+            val bytes = passwordToUtf8(password)
+            try {
+                VeraCryptNative.nativeInit()
+                val handle = VeraCryptNative.nativeOpenFdVolume(fd, sizeHint, bytes, pim, useBackupHeader)
+                return VeraCryptSession(handle, uri, readOnly)
+            } finally {
+                bytes.fill(0)
+            }
+        }
+
         /**
          * Opens a volume stored on a USB mass storage device. Ownership of
          * [blockDevice] moves to the native session, which closes it when the
@@ -220,13 +245,14 @@ class VeraCryptSession private constructor(
             blockDevice: Any,
             password: CharArray,
             pim: Int = 0,
-            useBackupHeader: Boolean = false
+            useBackupHeader: Boolean = false,
+            readOnly: Boolean = false
         ): VeraCryptSession {
             val bytes = passwordToUtf8(password)
             try {
                 VeraCryptNative.nativeInit()
                 val handle = VeraCryptNative.nativeOpenUsbVolume(blockDevice, bytes, pim, useBackupHeader)
-                return VeraCryptSession(handle, "usb")
+                return VeraCryptSession(handle, "usb", readOnly)
             } finally {
                 bytes.fill(0)
             }
