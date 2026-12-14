@@ -1,6 +1,8 @@
 package com.simple.crypt.usb
 
 import android.content.Context
+import com.simple.crypt.AppLanguageManager
+import com.simple.crypt.R
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
@@ -298,17 +300,11 @@ class UsbMassStorage private constructor(
                 ?: throw IOException("the device has no bulk-only mass storage interface")
 
             val connection = manager.openDevice(device)
-                ?: throw IOException(
-                    "无法打开 USB 设备。若盘上有未加密分区，系统会挂载它并独占接口，" +
-                        "请先在「系统设置 → 存储」中弹出该设备后重试"
-                )
+                ?: throw IOException(AppLanguageManager.localizedContext(context).getString(R.string.usb_open_failed_eject_system))
 
             try {
                 if (!connection.claimInterface(usbInterface, true)) {
-                    throw IOException(
-                        "无法独占大容量存储接口，设备可能已被系统挂载，" +
-                            "请先在「系统设置 → 存储」中弹出该设备后重试"
-                    )
+                    throw IOException(AppLanguageManager.localizedContext(context).getString(R.string.usb_claim_failed_eject_system))
                 }
 
                 var inEndpoint: UsbEndpoint? = null

@@ -34,6 +34,13 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -67,11 +74,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.simple.crypt.AppLanguageManager
+import com.simple.crypt.R
 import com.simple.crypt.usb.PartitionInfo
 import com.simple.crypt.usb.PartitionTable
 import com.simple.crypt.vc.CreateProgress
@@ -81,10 +92,26 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private enum class HomeDestination(val titleRes: Int) {
+    SETTINGS(R.string.home_settings),
+    CONTAINERS(R.string.home_containers),
+    DISKS(R.string.home_disks)
+}
+
+private data class AppLanguageOption(val languageTag: String, val labelRes: Int)
+
+// Add each new translation here and to res/xml/locales_config.xml.
+private val supportedAppLanguages = listOf(
+    AppLanguageOption("", R.string.language_follow_system),
+    AppLanguageOption("zh-CN", R.string.language_simplified_chinese),
+    AppLanguageOption("en", R.string.language_english)
+)
+
 @Composable
 fun VeraApp(viewModel: VeraViewModel = viewModel()) {
     val state by viewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    var homeDestination by rememberSaveable { mutableStateOf(HomeDestination.SETTINGS) }
 
     LaunchedEffect(state.message) {
         val message = state.message
@@ -97,7 +124,12 @@ fun VeraApp(viewModel: VeraViewModel = viewModel()) {
     Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             if (state.browser == null) {
-                HomeScreen(state, viewModel)
+                HomeScreen(
+                    state = state,
+                    viewModel = viewModel,
+                    selectedPage = homeDestination,
+                    onPageSelected = { homeDestination = it }
+                )
             } else {
                 BrowserScreen(state, viewModel)
             }
@@ -108,7 +140,6 @@ fun VeraApp(viewModel: VeraViewModel = viewModel()) {
         }
     }
 }
-
 @Composable
 private fun BusyOverlay(label: String) {
     Surface(
@@ -135,7 +166,12 @@ private fun BusyOverlay(label: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeScreen(state: UiState, viewModel: VeraViewModel) {
+private fun HomeScreen(
+    state: UiState,
+    viewModel: VeraViewModel,
+    selectedPage: HomeDestination,
+    onPageSelected: (HomeDestination) -> Unit
+) {
     var showCreate by remember { mutableStateOf(false) }
     var pendingFile by remember { mutableStateOf<File?>(null) }
     var pendingSafUri by remember { mutableStateOf<Uri?>(null) }
@@ -152,279 +188,53 @@ private fun HomeScreen(state: UiState, viewModel: VeraViewModel) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("SimpleCrypt") },
-            // The Scaffold above already offsets the content by the system bars,
-            // so applying the default insets here would add the status bar
-            // height a second time.
+            title = { Text(stringResource(selectedPage.titleRes)) },
             windowInsets = WindowInsets(0, 0, 0, 0),
             actions = {
-                IconButton(onClick = viewModel::refresh) {
-                    Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                if (selectedPage == HomeDestination.CONTAINERS) {
+                    IconButton(onClick = viewModel::refresh) {
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh_containers))
+                    }
                 }
             }
         )
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when (selectedPage) {
+                HomeDestination.SETTINGS -> SettingsPage(state, viewModel)
+                HomeDestination.CONTAINERS -> ContainersPage(
+                    state = state,
+                    onCreate = { showCreate = true },
+                    onImport = { importContainerLauncher.launch(arrayOf("*/*")) },
+                    onOpenSaf = { safContainerLauncher.launch(arrayOf("*/*")) },
+                    onOpenContainer = { pendingFile = it },
+                    onDeleteContainer = viewModel::deleteContainer
+                )
+                HomeDestination.DISKS -> DiskMountPage(
+                    state = state,
+                    onScan = viewModel::scanUsbDevices,
+                    onOpenDevice = viewModel::onUsbDeviceClicked
+                )
+            }
+        }
+
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp
         ) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "内核版本 ${state.version.ifEmpty { "未知" }}",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    state.acceleration?.let { acceleration ->
-                        Text(
-                            text = "硬件加速：AES ${onOff(acceleration.aes)} · " +
-                                "SHA-256 ${onOff(acceleration.sha256)} · " +
-                                "SHA-512 ${onOff(acceleration.sha512)}",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-
-                        if (acceleration.sha512SelfTestFailed) {
-                            Text(
-                                text = "SHA-512 硬件自检失败，已降级为纯软件实现",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(4.dp))
-                    }
-
-                    Text(
-                        text = state.selfTestResult ?: "尚未运行自检",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "并行尝试解密方法",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Text(
-                                text = "默认按顺序尝试。卷使用 SHA-512 时无差别，" +
-                                    "使用 Argon2 或 Streebog 时可明显加快。",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-
-                        // Switching while a key derivation is running would make
-                        // the thread pool wait for it, so the toggle is locked
-                        // while the app is busy.
-                        Switch(
-                            checked = state.parallelKdf,
-                            onCheckedChange = viewModel::setParallelKdf,
-                            enabled = !state.busy
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "SHA-512 硬件加速",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Text(
-                                text = "使用 ARMv8.2 指令加速密钥派生。自检失败时会自动关闭；" +
-                                    "如遇兼容性问题可手动关闭，代价是打开卷变慢。",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-
-                        Switch(
-                            checked = state.sha512Hardware,
-                            onCheckedChange = viewModel::setSha512Hardware,
-                            enabled = !state.busy
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "只读模式",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Text(
-                                text = "禁止写入卷内容，浏览和导出不受影响。" +
-                                    "在不确定写入是否安全时打开。",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-
-                        Switch(
-                            checked = state.readOnly,
-                            onCheckedChange = viewModel::setReadOnly,
-                            enabled = !state.busy
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "使用 root 挂载",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Text(
-                                text = if (state.rootAvailable) {
-                                    "通过 dm-crypt 交给内核挂载，支持 NTFS、ext4 等所有文件系统。"
-                                } else {
-                                    "未检测到 root 权限，此选项不可用。"
-                                },
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-
-                        Switch(
-                            checked = state.rootMount && state.rootAvailable,
-                            onCheckedChange = viewModel::setRootMount,
-                            enabled = !state.busy && state.rootAvailable
-                        )
-                    }
-
-                    // Several volumes can be mounted at once, so each one gets its
-                    // own row and its own unmount button. Pulling one out must not
-                    // disturb a copy that is still running on another.
-                    state.rootMounts.forEach { info ->
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (info.label.isNotEmpty()) "已挂载：${info.label}" else "已挂载",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                Text(
-                                    text = info.mountPoint,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = { viewModel.unmountRoot(info) },
-                                enabled = !state.busy
-                            ) {
-                                Text("卸载")
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(onClick = viewModel::runSelfTest) {
-                        Icon(Icons.Default.Verified, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("运行加密自检")
-                    }
+            HomeDestination.entries.forEach { destination ->
+                val icon = when (destination) {
+                    HomeDestination.SETTINGS -> Icons.Outlined.Settings
+                    HomeDestination.CONTAINERS -> Icons.Outlined.FolderOpen
+                    HomeDestination.DISKS -> Icons.Outlined.Storage
                 }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    onClick = { showCreate = true },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.Lock, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("新建容器")
-                }
-
-                OutlinedButton(
-                    onClick = { importContainerLauncher.launch(arrayOf("*/*")) },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.FileUpload, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("导入容器")
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { safContainerLauncher.launch(arrayOf("*/*")) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Description, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("从其他位置直接打开容器 (SAF)")
-            }
-            Text(
-                text = "使用系统文件选择器授权，直接在应用内浏览；不会复制到本机容器目录。需要文件提供方支持随机访问，写入还要求文档可写。只读模式会以只读方式打开；SAF 不使用 Root 挂载。",
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text("本机容器", style = MaterialTheme.typography.titleMedium)
-            Spacer(modifier = Modifier.height(6.dp))
-
-            if (state.containers.isEmpty()) {
-                Text(
-                    text = "还没有容器。点击「新建容器」创建一个，或导入已有的 VeraCrypt 文件。",
-                    style = MaterialTheme.typography.bodyMedium
+                NavigationBarItem(
+                    selected = selectedPage == destination,
+                    onClick = { onPageSelected(destination) },
+                    icon = { Icon(icon, contentDescription = null) },
+                    label = { Text(stringResource(destination.titleRes)) },
+                    alwaysShowLabel = true
                 )
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(state.containers, key = { it.absolutePath }) { file ->
-                        ContainerRow(
-                            file = file,
-                            onOpen = { pendingFile = file },
-                            onDelete = { viewModel.deleteContainer(file) }
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("USB 存储设备", style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = viewModel::scanUsbDevices) { Text("扫描") }
-            }
-
-            if (state.usbDevices.isEmpty()) {
-                Text(
-                    text = "插入整盘加密的 U 盘后点击「扫描」。",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(state.usbDevices, key = { it.deviceName }) { device ->
-                        UsbDeviceRow(device = device, onOpen = { viewModel.onUsbDeviceClicked(device) })
-                    }
-                }
             }
         }
     }
@@ -442,7 +252,7 @@ private fun HomeScreen(state: UiState, viewModel: VeraViewModel) {
 
     pendingFile?.let { file ->
         PasswordDialog(
-            title = "打开 ${file.name}",
+            title = stringResource(R.string.open_container_named, file.name),
             onDismiss = { pendingFile = null },
             onConfirm = { password, pim, backup ->
                 pendingFile = null
@@ -453,7 +263,7 @@ private fun HomeScreen(state: UiState, viewModel: VeraViewModel) {
 
     pendingSafUri?.let { uri ->
         PasswordDialog(
-            title = "打开 SAF 容器",
+            title = stringResource(R.string.open_saf_container),
             onDismiss = { pendingSafUri = null },
             onConfirm = { password, pim, backup ->
                 pendingSafUri = null
@@ -478,7 +288,7 @@ private fun HomeScreen(state: UiState, viewModel: VeraViewModel) {
             )
         } else {
             PasswordDialog(
-                title = "打开 USB 设备 $deviceName",
+                title = stringResource(R.string.open_usb_device, deviceName),
                 onDismiss = {
                     usbPasswordRequested = false
                     viewModel.cancelUsb()
@@ -502,6 +312,331 @@ private fun HomeScreen(state: UiState, viewModel: VeraViewModel) {
 }
 
 @Composable
+private fun SettingsPage(state: UiState, viewModel: VeraViewModel) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.kernel_version, state.version.ifEmpty { stringResource(R.string.unknown) }),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    state.acceleration?.let { acceleration ->
+                        Text(
+                            text = stringResource(
+                                R.string.hardware_acceleration,
+                                onOff(acceleration.aes),
+                                onOff(acceleration.sha256),
+                                onOff(acceleration.sha512)
+                            ),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (acceleration.sha512SelfTestFailed) {
+                            Text(
+                                text = stringResource(R.string.sha512_hardware_self_test_failed),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = state.selfTestResult ?: stringResource(R.string.self_test_not_run),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    OutlinedButton(
+                        onClick = viewModel::runSelfTest,
+                        enabled = !state.busy
+                    ) {
+                        Icon(Icons.Default.Verified, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.run_crypto_self_test))
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(stringResource(R.string.crypto_mount_settings), style = MaterialTheme.typography.titleMedium)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SettingSwitchRow(
+                        title = stringResource(R.string.parallel_kdf_title),
+                        summary = stringResource(R.string.parallel_kdf_summary),
+                        checked = state.parallelKdf,
+                        enabled = !state.busy,
+                        onCheckedChange = viewModel::setParallelKdf
+                    )
+                    SettingSwitchRow(
+                        title = stringResource(R.string.sha512_hardware_title),
+                        summary = stringResource(R.string.sha512_hardware_summary),
+                        checked = state.sha512Hardware,
+                        enabled = !state.busy,
+                        onCheckedChange = viewModel::setSha512Hardware
+                    )
+                    SettingSwitchRow(
+                        title = stringResource(R.string.readonly_title),
+                        summary = stringResource(R.string.readonly_summary),
+                        checked = state.readOnly,
+                        enabled = !state.busy,
+                        onCheckedChange = viewModel::setReadOnly
+                    )
+                    SettingSwitchRow(
+                        title = stringResource(R.string.root_mount_title),
+                        summary = if (state.rootAvailable) {
+                            stringResource(R.string.root_mount_available_summary)
+                        } else {
+                            stringResource(R.string.root_mount_unavailable_summary)
+                        },
+                        checked = state.rootMount && state.rootAvailable,
+                        enabled = !state.busy && state.rootAvailable,
+                        onCheckedChange = viewModel::setRootMount
+                    )
+                }
+            }
+        }
+
+        item {
+            LanguagePreferenceCard()
+        }
+
+        item {
+            MountedVolumesCard(state = state, viewModel = viewModel)
+        }
+    }
+}
+
+@Composable
+private fun LanguagePreferenceCard() {
+    val context = LocalContext.current
+    val options = supportedAppLanguages.map { option ->
+        option.languageTag to stringResource(option.labelRes)
+    }
+    val currentTag = AppLanguageManager.currentLanguageTag(context)
+    val selectedTag = when {
+        currentTag.isBlank() -> ""
+        else -> supportedAppLanguages.firstOrNull { option ->
+            option.languageTag.isNotBlank() &&
+                Locale.forLanguageTag(option.languageTag).language ==
+                Locale.forLanguageTag(currentTag).language
+        }?.languageTag ?: ""
+    }
+    val selectedLabel = options.first { it.first == selectedTag }.second
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            OptionDropdown(
+                label = stringResource(R.string.language_title),
+                options = options.map { it.second },
+                selected = selectedLabel,
+                onSelected = { label ->
+                    val languageTag = options.first { it.second == label }.first
+                    AppLanguageManager.setLanguage(context, languageTag)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(summary, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled
+        )
+    }
+}
+
+@Composable
+private fun MountedVolumesCard(state: UiState, viewModel: VeraViewModel) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(stringResource(R.string.mount_status), style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(4.dp))
+            val status = when {
+                state.rootMounts.isNotEmpty() -> stringResource(
+                    R.string.mounted_system_volumes_count,
+                    state.rootMounts.size
+                )
+                !state.rootAvailable -> stringResource(R.string.root_not_detected)
+                else -> stringResource(R.string.no_mounted_system_volumes)
+            }
+            Text(status, style = MaterialTheme.typography.bodyMedium)
+
+            state.rootMounts.forEach { info ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        val kind = stringResource(
+                            if (info.usbInterface == null) R.string.mount_kind_container
+                            else R.string.mount_kind_usb
+                        )
+                        Text(
+                            text = kind + " · " + info.label.ifEmpty { stringResource(R.string.unnamed) },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(info.mountPoint, style = MaterialTheme.typography.bodySmall)
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.unmountRoot(info) },
+                        enabled = !state.busy
+                    ) {
+                        Text(stringResource(R.string.unmount))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContainersPage(
+    state: UiState,
+    onCreate: () -> Unit,
+    onImport: () -> Unit,
+    onOpenSaf: () -> Unit,
+    onOpenContainer: (File) -> Unit,
+    onDeleteContainer: (File) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = onCreate, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Lock, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.new_container))
+                }
+                OutlinedButton(onClick = onImport, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.FileUpload, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.import_container))
+                }
+            }
+        }
+
+        item {
+            OutlinedButton(onClick = onOpenSaf, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Description, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.open_container_from_saf))
+            }
+            Text(
+                text = stringResource(R.string.saf_container_help),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
+        item {
+            Text(
+                text = stringResource(R.string.local_containers_count, state.containers.size),
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+
+        if (state.containers.isEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.no_containers),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        } else {
+            items(state.containers, key = { it.absolutePath }) { file ->
+                ContainerRow(
+                    file = file,
+                    onOpen = { onOpenContainer(file) },
+                    onDelete = { onDeleteContainer(file) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiskMountPage(
+    state: UiState,
+    onScan: () -> Unit,
+    onOpenDevice: (UsbDevice) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(stringResource(R.string.usb_mount_title), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = if (state.rootMount && state.rootAvailable) {
+                                stringResource(R.string.usb_root_mount_summary)
+                            } else {
+                                stringResource(R.string.usb_scan_summary)
+                            },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Button(onClick = onScan, enabled = !state.busy) {
+                        Icon(Icons.Default.Refresh, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.scan))
+                    }
+                }
+            }
+        }
+
+        if (state.usbDevices.isEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.no_usb_devices),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        } else {
+            items(state.usbDevices, key = { it.deviceName }) { device ->
+                UsbDeviceRow(
+                    device = device,
+                    onOpen = { onOpenDevice(device) }
+                )
+            }
+        }
+    }
+}
+@Composable
 private fun PartitionPickerDialog(
     deviceName: String,
     partitions: List<PartitionInfo>,
@@ -511,10 +646,10 @@ private fun PartitionPickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("选择分区") },
+        title = { Text(stringResource(R.string.choose_partition)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("$deviceName 上有 ${partitions.size} 个分区，选择要打开的那个：")
+                Text(stringResource(R.string.partition_choose_description, deviceName, partitions.size))
 
                 partitions.forEachIndexed { index, partition ->
                     Card(
@@ -524,11 +659,11 @@ private fun PartitionPickerDialog(
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text(
-                                text = "分区 ${partition.index} · ${partition.typeName}",
+                                text = stringResource(R.string.partition_label, partition.index, stringResource(partitionTypeRes(partition.typeId))),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = "${partition.scheme} ${partition.typeId} · 起始 LBA ${partition.startLba}",
+                                text = stringResource(R.string.partition_details, partition.scheme, partition.typeId, partition.startLba),
                                 style = MaterialTheme.typography.bodySmall
                             )
                             Text(
@@ -537,7 +672,7 @@ private fun PartitionPickerDialog(
                             )
                             verdicts.getOrNull(index)?.let { verdict ->
                                 Text(
-                                    text = verdict.label,
+                                    text = stringResource(verdictLabelRes(verdict.content)),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = verdictColor(verdict.content)
                                 )
@@ -553,12 +688,12 @@ private fun PartitionPickerDialog(
                     onClick = { onSelect(null) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("整个设备（整盘加密）")
+                    Text(stringResource(R.string.whole_device_encrypted))
                 }
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
 }
 
@@ -605,7 +740,7 @@ private fun ContainerRow(file: File, onOpen: () -> Unit, onDelete: () -> Unit) {
                 Text(formatSize(file.length()), style = MaterialTheme.typography.bodySmall)
             }
             IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "删除")
+                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
             }
         }
     }
@@ -628,23 +763,27 @@ private fun CreateContainerDialog(
     var cipher by remember { mutableStateOf(state.ciphers.firstOrNull()?.name ?: "AES") }
     var hash by remember { mutableStateOf(state.hashes.firstOrNull()?.name ?: "HMAC-SHA-512") }
     var error by remember { mutableStateOf<String?>(null) }
+    val errorEnterFileName = stringResource(R.string.error_enter_file_name)
+    val errorMinimumSize = stringResource(R.string.error_min_container_size, 2)
+    val errorEnterPassword = stringResource(R.string.error_enter_password)
+    val errorPasswordsDoNotMatch = stringResource(R.string.error_password_mismatch)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("新建容器") },
+        title = { Text(stringResource(R.string.new_container)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("文件名") },
+                    label = { Text(stringResource(R.string.file_name)) },
                     singleLine = true
                 )
 
                 OutlinedTextField(
                     value = sizeText,
                     onValueChange = { sizeText = it.filter { c -> c.isDigit() } },
-                    label = { Text("大小（MB）") },
+                    label = { Text(stringResource(R.string.size_mb)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true
                 )
@@ -652,7 +791,7 @@ private fun CreateContainerDialog(
                 PasswordField(
                     value = password,
                     onValueChange = { password = it },
-                    label = "密码",
+                    label = stringResource(R.string.password),
                     revealed = revealed,
                     onToggleReveal = { revealed = !revealed }
                 )
@@ -660,20 +799,20 @@ private fun CreateContainerDialog(
                 PasswordField(
                     value = confirm,
                     onValueChange = { confirm = it },
-                    label = "确认密码",
+                    label = stringResource(R.string.confirm_password),
                     revealed = revealed,
                     onToggleReveal = { revealed = !revealed }
                 )
 
                 OptionDropdown(
-                    label = "加密算法",
+                    label = stringResource(R.string.cipher),
                     options = state.ciphers.map { it.name },
                     selected = cipher,
                     onSelected = { cipher = it }
                 )
 
                 OptionDropdown(
-                    label = "哈希算法",
+                    label = stringResource(R.string.hash),
                     options = state.hashes.map { it.name },
                     selected = hash,
                     onSelected = { hash = it }
@@ -682,14 +821,14 @@ private fun CreateContainerDialog(
                 OutlinedTextField(
                     value = pimText,
                     onValueChange = { pimText = it.filter { c -> c.isDigit() } },
-                    label = { Text("PIM（可选，留空使用默认值）") },
+                    label = { Text(stringResource(R.string.pim_optional_default)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true
                 )
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = quick, onCheckedChange = { quick = it })
-                    Text("快速格式化（不预先填充随机数据）")
+                    Text(stringResource(R.string.quick_format))
                 }
 
                 error?.let {
@@ -701,10 +840,10 @@ private fun CreateContainerDialog(
             TextButton(onClick = {
                 val size = sizeText.toLongOrNull()
                 when {
-                    name.isBlank() -> error = "请输入文件名"
-                    size == null || size < 2 -> error = "大小至少为 2 MB"
-                    password.isEmpty() -> error = "请输入密码"
-                    password != confirm -> error = "两次输入的密码不一致"
+                    name.isBlank() -> error = errorEnterFileName
+                    size == null || size < 2 -> error = errorMinimumSize
+                    password.isEmpty() -> error = errorEnterPassword
+                    password != confirm -> error = errorPasswordsDoNotMatch
                     else -> {
                         error = null
                         onCreate(
@@ -718,9 +857,9 @@ private fun CreateContainerDialog(
                         )
                     }
                 }
-            }) { Text("创建") }
+            }) { Text(stringResource(R.string.create)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
 }
 
@@ -793,7 +932,7 @@ private fun PasswordField(
                     } else {
                         Icons.Default.Visibility
                     },
-                    contentDescription = if (revealed) "隐藏密码" else "显示密码"
+                    contentDescription = if (revealed) stringResource(R.string.hide_password) else stringResource(R.string.show_password)
                 )
             }
         }
@@ -819,7 +958,7 @@ private fun PasswordDialog(
                 PasswordField(
                     value = password,
                     onValueChange = { password = it },
-                    label = "密码",
+                    label = stringResource(R.string.password),
                     revealed = revealed,
                     onToggleReveal = { revealed = !revealed }
                 )
@@ -827,23 +966,23 @@ private fun PasswordDialog(
                 OutlinedTextField(
                     value = pimText,
                     onValueChange = { pimText = it.filter { c -> c.isDigit() } },
-                    label = { Text("PIM（可选）") },
+                    label = { Text(stringResource(R.string.pim_optional)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true
                 )
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = backup, onCheckedChange = { backup = it })
-                    Text("使用备份头（主头损坏时尝试）")
+                    Text(stringResource(R.string.use_backup_header))
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 onConfirm(password.toCharArray(), pimText.toIntOrNull() ?: 0, backup)
-            }) { Text("打开") }
+            }) { Text(stringResource(R.string.open)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
 }
 
@@ -853,7 +992,7 @@ private fun CreationProgressDialog(creation: CreationState, onAbort: () -> Unit)
 
     AlertDialog(
         onDismissRequest = {},
-        title = { Text("正在创建 ${creation.name}") },
+        title = { Text(stringResource(R.string.creating_named, creation.name)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 LinearProgressIndicator(
@@ -868,20 +1007,21 @@ private fun CreationProgressDialog(creation: CreationState, onAbort: () -> Unit)
             }
         },
         confirmButton = {
-            TextButton(onClick = onAbort) { Text("中止") }
+            TextButton(onClick = onAbort) { Text(stringResource(R.string.abort)) }
         }
     )
 }
 
+@Composable
 private fun stageLabel(stage: Int): String = when (stage) {
-    CreateProgress.STAGE_NOT_STARTED -> "准备中"
-    CreateProgress.STAGE_WRITING_DATA -> "正在写入数据"
-    CreateProgress.STAGE_WRITING_BACKUP_HEADER -> "正在写入备份头"
-    CreateProgress.STAGE_FLUSHING_DATA -> "正在落盘"
-    CreateProgress.STAGE_FINISHED -> "已完成"
-    CreateProgress.STAGE_ABORTED -> "已中止"
-    CreateProgress.STAGE_ERROR -> "出错"
-    else -> ""
+    CreateProgress.STAGE_NOT_STARTED -> stringResource(R.string.stage_preparing)
+    CreateProgress.STAGE_WRITING_DATA -> stringResource(R.string.stage_writing_data)
+    CreateProgress.STAGE_WRITING_BACKUP_HEADER -> stringResource(R.string.stage_writing_backup_header)
+    CreateProgress.STAGE_FLUSHING_DATA -> stringResource(R.string.stage_flushing)
+    CreateProgress.STAGE_FINISHED -> stringResource(R.string.stage_finished)
+    CreateProgress.STAGE_ABORTED -> stringResource(R.string.stage_aborted)
+    CreateProgress.STAGE_ERROR -> stringResource(R.string.stage_error)
+    else -> stringResource(R.string.stage_unknown)
 }
 
 // ---------------------------------------------------------------------------
@@ -921,15 +1061,15 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
             windowInsets = WindowInsets(0, 0, 0, 0),
             navigationIcon = {
                 IconButton(onClick = viewModel::navigateUp) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "上一级")
+                    Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.navigate_up))
                 }
             },
             actions = {
                 IconButton(onClick = viewModel::refreshDirectory) {
-                    Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh))
                 }
                 IconButton(onClick = viewModel::closeSession) {
-                    Icon(Icons.Default.Lock, contentDescription = "关闭容器")
+                    Icon(Icons.Default.Lock, contentDescription = stringResource(R.string.close_container))
                 }
             }
         )
@@ -943,16 +1083,16 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${browser.fsInfo.type} · 容量 ${formatSize(browser.fsInfo.totalBytes)}",
+                        text = stringResource(R.string.filesystem_capacity, browser.fsInfo.type, formatSize(browser.fsInfo.totalBytes)),
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        text = "卷大小 ${formatSize(browser.volumeInfo.size)} · 扇区 ${browser.volumeInfo.sectorSize} 字节",
+                        text = stringResource(R.string.volume_size_sector, formatSize(browser.volumeInfo.size), browser.volumeInfo.sectorSize),
                         style = MaterialTheme.typography.bodySmall
                     )
                     if (!state.rootBrowsing) {
                         Text(
-                            text = "已向 SAF 提供当前卷。可点下方按钮打开系统文件界面；卷关闭后访问会结束。部分 MIUI 文件管理器可能不显示第三方 SAF 卷。",
+                            text = stringResource(R.string.saf_provider_status),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -970,7 +1110,7 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
                 ) {
                     Icon(Icons.Default.Folder, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("用系统文件界面浏览此卷")
+                    Text(stringResource(R.string.browse_volume_in_system_picker))
                 }
             }
 
@@ -983,7 +1123,7 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
                 ) {
                     Icon(Icons.Default.CreateNewFolder, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("新建目录")
+                    Text(stringResource(R.string.new_folder))
                 }
 
                 OutlinedButton(
@@ -992,14 +1132,14 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
                 ) {
                     Icon(Icons.Default.FileUpload, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("导入文件")
+                    Text(stringResource(R.string.import_file))
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
             if (browser.entries.isEmpty()) {
-                Text("这个目录是空的", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.empty_directory), style = MaterialTheme.typography.bodyMedium)
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(browser.entries, key = { it.name }) { entry ->
@@ -1027,7 +1167,7 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
 
     if (showMkdir) {
         NameDialog(
-            title = "新建目录",
+            title = stringResource(R.string.new_folder),
             initial = "",
             onDismiss = { showMkdir = false },
             onConfirm = { name ->
@@ -1039,7 +1179,7 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
 
     renameTarget?.let { entry ->
         NameDialog(
-            title = "重命名",
+            title = stringResource(R.string.rename),
             initial = entry.name,
             onDismiss = { renameTarget = null },
             onConfirm = { name ->
@@ -1090,20 +1230,20 @@ private fun EntryRow(
 
             if (!entry.isDirectory) {
                 IconButton(onClick = onOpenFile) {
-                    Icon(Icons.Default.OpenInNew, contentDescription = "打开")
+                    Icon(Icons.Default.OpenInNew, contentDescription = stringResource(R.string.open))
                 }
 
                 IconButton(onClick = onExport) {
-                    Icon(Icons.Default.FileDownload, contentDescription = "导出")
+                    Icon(Icons.Default.FileDownload, contentDescription = stringResource(R.string.export))
                 }
             }
 
             IconButton(onClick = onRename) {
-                Icon(Icons.Default.DriveFileRenameOutline, contentDescription = "重命名")
+                Icon(Icons.Default.DriveFileRenameOutline, contentDescription = stringResource(R.string.rename))
             }
 
             IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "删除")
+                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
             }
         }
     }
@@ -1125,7 +1265,7 @@ private fun NameDialog(
             OutlinedTextField(
                 value = value,
                 onValueChange = { value = it },
-                label = { Text("名称") },
+                label = { Text(stringResource(R.string.name)) },
                 singleLine = true
             )
         },
@@ -1133,9 +1273,9 @@ private fun NameDialog(
             TextButton(
                 onClick = { if (value.isNotBlank()) onConfirm(value.trim()) },
                 enabled = value.isNotBlank()
-            ) { Text("确定") }
+            ) { Text(stringResource(R.string.confirm)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
 }
 
@@ -1143,12 +1283,39 @@ private fun NameDialog(
 // Formatting helpers
 // ---------------------------------------------------------------------------
 
-private fun onOff(enabled: Boolean): String = if (enabled) "开" else "关"
+@Composable
+private fun onOff(enabled: Boolean): String = stringResource(if (enabled) R.string.enabled_label else R.string.disabled_label)
 
 /**
  * Only "could be encrypted" is worth highlighting: a plaintext filesystem is
  * a plain fact, and anything unreadable is a problem.
  */
+private fun partitionTypeRes(typeId: String): Int = when (typeId.uppercase(Locale.ROOT)) {
+    "C12A7328-F81F-11D2-BA4B-00A0C93EC93B" -> R.string.partition_type_efi
+    "21686148-6449-6E6F-744E-656564454649" -> R.string.partition_type_bios
+    "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7" -> R.string.partition_type_microsoft
+    "0FC63DAF-8483-4772-8E79-3D69D8477DE4" -> R.string.partition_type_linux
+    "933AC7E1-2EB4-4F13-B844-0E14E2AEF915" -> R.string.partition_type_linux_home
+    "0X07" -> R.string.partition_type_ntfs_exfat
+    "0X0B", "0X0C" -> R.string.partition_type_fat32
+    "0X0E" -> R.string.partition_type_fat16
+    "0X83" -> R.string.partition_type_linux
+    "0X8E" -> R.string.partition_type_lvm
+    "0XA5" -> R.string.partition_type_freebsd
+    "0XAF" -> R.string.partition_type_hfs
+    "0X05", "0X0F", "0X85" -> R.string.partition_type_extended_unsupported
+    else -> R.string.partition_type_unknown
+}
+
+private fun verdictLabelRes(content: PartitionTable.PartitionContent): Int = when (content) {
+    PartitionTable.PartitionContent.PlainFat -> R.string.verdict_plain_fat
+    PartitionTable.PartitionContent.PlainExFat -> R.string.verdict_plain_exfat
+    PartitionTable.PartitionContent.PlainNtfs -> R.string.verdict_plain_ntfs
+    PartitionTable.PartitionContent.LikelyEncrypted -> R.string.verdict_likely_encrypted
+    PartitionTable.PartitionContent.NotEncrypted -> R.string.verdict_no_filesystem
+    PartitionTable.PartitionContent.Unknown -> R.string.verdict_unknown_content
+}
+
 @Composable
 private fun verdictColor(content: PartitionTable.PartitionContent) = when (content) {
     PartitionTable.PartitionContent.LikelyEncrypted -> MaterialTheme.colorScheme.primary

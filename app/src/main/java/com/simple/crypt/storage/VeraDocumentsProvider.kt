@@ -15,6 +15,7 @@ import android.provider.DocumentsProvider
 import android.system.ErrnoException
 import android.system.OsConstants
 import android.webkit.MimeTypeMap
+import com.simple.crypt.AppLanguageManager
 import com.simple.crypt.R
 import com.simple.crypt.vc.FsEntry
 import com.simple.crypt.vc.VcException
@@ -45,7 +46,7 @@ class VeraDocumentsProvider : DocumentsProvider() {
                     DocumentsContract.Root.COLUMN_ROOT_ID -> volume.token
                     DocumentsContract.Root.COLUMN_DOCUMENT_ID -> documentId(volume.token, ROOT_PATH)
                     DocumentsContract.Root.COLUMN_TITLE -> volume.label
-                    DocumentsContract.Root.COLUMN_SUMMARY -> "当前已解锁卷"
+                    DocumentsContract.Root.COLUMN_SUMMARY -> context?.let { AppLanguageManager.localizedContext(it).getString(R.string.documents_root_summary)}
                     DocumentsContract.Root.COLUMN_MIME_TYPES -> "*/*"
                     DocumentsContract.Root.COLUMN_ICON -> R.mipmap.ic_launcher
                     DocumentsContract.Root.COLUMN_AVAILABLE_BYTES -> volume.session.freeSpace()

@@ -15,6 +15,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.simple.crypt.AppLanguageManager
+import com.simple.crypt.R
 import com.simple.crypt.storage.ActiveVolumeRegistry
 import com.simple.crypt.usb.PartitionInfo
 import com.simple.crypt.usb.PartitionTable
@@ -334,7 +336,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         pim: Int
     ) {
         viewModelScope.launch {
-            _state.update { it.copy(busy = true, busyLabel = "正在挂载") }
+            _state.update { it.copy(busy = true, busyLabel = localized(R.string.busy_mounting)) }
 
             try {
                 val info = withContext(Dispatchers.IO) {
@@ -359,7 +361,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                 _state.update {
                     it.copy(rootMounts = it.rootMounts + info)
                 }
-                setMessage("已挂载到 ${info.mountPoint}")
+                setMessage(localized(R.string.mounted_at, info.mountPoint))
             } catch (e: Exception) {
                 setMessage(describe(e))
             } finally {
@@ -404,13 +406,13 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
 
-            setMessage("已通过 root 挂载到 ${info.mountPoint}")
+            setMessage(localized(R.string.root_mounted_at, info.mountPoint))
             withContext(Dispatchers.IO) { startMountWatchdog() }
             true
         } catch (e: Exception) {
             // The password is still intact here, so the caller can retry in user
             // space with it.
-            setMessage("root 挂载失败，改用内置方式：${describe(e)}")
+            setMessage(localized(R.string.root_mount_failed_fallback, describe(e)))
             false
         }
     }
@@ -477,7 +479,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun unmountRoot(info: RootMountInfo) {
         viewModelScope.launch {
-            _state.update { it.copy(busy = true, busyLabel = "正在卸载") }
+            _state.update { it.copy(busy = true, busyLabel = localized(R.string.busy_unmounting)) }
 
             try {
                 withContext(Dispatchers.IO) {
@@ -514,7 +516,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
 
-                setMessage("已卸载")
+                setMessage(localized(R.string.unmounted))
             } catch (e: Exception) {
                 setMessage(describe(e))
             } finally {
@@ -533,7 +535,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun mountUsbWithRoot(usbInterface: String, password: CharArray, pim: Int) {
         viewModelScope.launch {
-            setBusy(true, "正在绑定 U 盘…")
+            setBusy(true, localized(R.string.busy_binding_usb))
 
             try {
                 val disk = withContext(Dispatchers.IO) {
@@ -547,7 +549,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                 Log.i("VeraCrypt", "root usb: encrypted partition on $disk -> '$partition'")
 
                 if (partition.isEmpty()) {
-                    setMessage("在 $disk 上没有找到加密分区")
+                    setMessage(localized(R.string.encrypted_partition_missing, disk))
                     withContext(Dispatchers.IO) {
                         VeraCryptNative.nativeUnbindUsbStorage(usbInterface)
                     }
@@ -583,12 +585,12 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         rootMounts = it.rootMounts + info.copy(
                             usbInterface = usbInterface,
-                            label = "U 盘"
+                            label = localized(R.string.usb_disk_label)
                         )
                     )
                 }
 
-                setMessage("已挂载到 ${info.mountPoint}，请用文件管理器打开")
+                setMessage(localized(R.string.mounted_file_manager, info.mountPoint))
             } catch (e: Exception) {
                 Log.e("VeraCrypt", "root usb failed: ${e.message}", e)
                 setMessage(describe(e))
@@ -654,12 +656,12 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runSelfTest() {
         viewModelScope.launch {
-            setBusy(true, "正在运行加密自检…")
+            setBusy(true, localized(R.string.busy_self_test))
             try {
                 withContext(Dispatchers.IO) { VeraCryptNative.nativeSelfTest() }
-                _state.update { it.copy(selfTestResult = "加密自检通过") }
+                _state.update { it.copy(selfTestResult = localized(R.string.self_test_passed)) }
             } catch (e: Exception) {
-                _state.update { it.copy(selfTestResult = "加密自检失败：${describe(e)}") }
+                _state.update { it.copy(selfTestResult = localized(R.string.self_test_failed, describe(e))) }
             } finally {
                 setBusy(false)
             }
@@ -677,14 +679,14 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         val resolver = getApplication<Application>().contentResolver
 
         viewModelScope.launch {
-            setBusy(true, "正在导入容器…")
+            setBusy(true, localized(R.string.busy_importing_container))
             try {
                 val name = withContext(Dispatchers.IO) {
                     val displayName = queryDisplayName(uri) ?: "imported.hc"
                     val target = store.fileFor(store.uniqueName(displayName))
 
                     resolver.openInputStream(uri).use { input ->
-                        requireNotNull(input) { "无法读取所选文件" }
+                        requireNotNull(input) { localized(R.string.error_read_selected_file) }
                         target.outputStream().use { output -> input.copyTo(output) }
                     }
 
@@ -692,7 +694,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 refresh()
-                setMessage("已导入 ${name.name}")
+                setMessage(localized(R.string.container_imported, name.name))
             } catch (e: Exception) {
                 setMessage(describe(e))
             } finally {
@@ -708,7 +710,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(usbDevices = devices) }
 
         if (devices.isEmpty()) {
-            setMessage("未找到 USB 大容量存储设备")
+            setMessage(localized(R.string.usb_storage_not_found))
         }
     }
 
@@ -722,14 +724,14 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                 if (granted) {
                     onUsbDeviceClicked(device)
                 } else {
-                    setMessage("未获得 USB 访问权限")
+                    setMessage(localized(R.string.usb_access_denied))
                 }
             }
             return
         }
 
         viewModelScope.launch {
-            setBusy(true, "正在读取分区表…")
+            setBusy(true, localized(R.string.busy_reading_partition_table))
             try {
                 val pending = withContext(Dispatchers.IO) {
                     val storage = UsbMassStorage.open(context, device)
@@ -755,7 +757,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                             PartitionTable.PartitionVerdict(
                                 PartitionTable.PartitionContent.Unknown,
                                 0.0,
-                                "无法读取"
+                                ""
                             )
                         }
                     }
@@ -798,7 +800,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
 
         if (pending == null) {
             password.fill('\u0000')
-            setMessage("USB 设备已失效，请重新扫描")
+            setMessage(localized(R.string.usb_device_disconnected))
             return
         }
 
@@ -832,7 +834,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                 )
 
                 if (usbInterface.isEmpty()) {
-                    setMessage("未找到 U 盘的内核接口")
+                    setMessage(localized(R.string.usb_kernel_interface_missing))
                     password.fill('\u0000')
                     return@launch
                 }
@@ -843,7 +845,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch {
-            setBusy(true, "正在打开 USB 设备…")
+            setBusy(true, localized(R.string.busy_opening_usb))
             try {
                 val opened = withContext(Dispatchers.IO) {
                     val blockDevice = try {
@@ -936,7 +938,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         val sizeBytes = sizeMegabytes * 1024L * 1024L
 
         creationJob = viewModelScope.launch {
-            setBusy(true, "正在创建容器…")
+            setBusy(true, localized(R.string.busy_creating_container))
 
             val target = store.fileFor(store.uniqueName(if (name.contains('.')) name else "$name.hc"))
 
@@ -969,7 +971,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                     withContext(Dispatchers.IO) { creation.await() }
 
                     refresh()
-                    setMessage("容器 ${target.name} 已创建")
+                    setMessage(localized(R.string.container_created, target.name))
                 } finally {
                     withContext(Dispatchers.IO) { creation.close() }
                 }
@@ -993,7 +995,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
     fun openContainer(file: File, password: CharArray, pim: Int, useBackupHeader: Boolean) {
         val readOnly = _state.value.readOnly
         viewModelScope.launch {
-            setBusy(true, "正在打开容器…")
+            setBusy(true, localized(R.string.busy_opening_container))
             try {
                 if (_state.value.rootMount && _state.value.rootAvailable) {
                     val mounted = mountWithRootOrFallback(
@@ -1043,7 +1045,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
     fun openSafContainer(uri: Uri, password: CharArray, pim: Int, useBackupHeader: Boolean) {
         val readOnly = _state.value.readOnly
         viewModelScope.launch {
-            setBusy(true, "正在从文件选择器打开容器…")
+            setBusy(true, localized(R.string.busy_opening_saf_container))
             try {
                 val label = withContext(Dispatchers.IO) {
                     queryDisplayName(uri) ?: "SAF volume"
@@ -1052,7 +1054,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                     val resolver = getApplication<Application>().contentResolver
                     val mode = if (readOnly) "r" else "rw"
                     val descriptor = resolver.openFileDescriptor(uri, mode)
-                        ?: throw IllegalStateException("无法打开所选文档")
+                        ?: throw IllegalStateException(localized(R.string.error_open_selected_document))
 
                     descriptor.use { pfd ->
                         val sizeHint = queryDocumentSize(uri) ?: pfd.statSize
@@ -1149,7 +1151,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
 
         if (_state.value.rootBrowsing && rootInfo != null) {
             viewModelScope.launch {
-                setBusy(true, "正在读取目录…")
+                setBusy(true, localized(R.string.busy_reading_directory))
                 try {
                     val browser = withContext(Dispatchers.IO) {
                         buildRootBrowserState(File(rootInfo.mountPoint), path)
@@ -1167,7 +1169,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         val current = session ?: return
 
         viewModelScope.launch {
-            setBusy(true, "正在读取目录…")
+            setBusy(true, localized(R.string.busy_reading_directory))
             try {
                 val fsInfo = mountedFsInfo ?: withContext(Dispatchers.IO) { current.mount() }
                 val browser = withContext(Dispatchers.IO) { buildBrowserState(current, path, fsInfo) }
@@ -1194,49 +1196,49 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createDirectory(name: String) {
         if (_state.value.rootBrowsing) {
-            setMessage("root 挂载模式下暂不支持在应用内修改，请使用文件管理器")
+            setMessage(localized(R.string.root_edit_file_manager_only))
             return
         }
 
         val current = session ?: return
         val base = _state.value.browser?.path ?: "/"
 
-        runFsOperation("正在创建目录…") {
+        runFsOperation(localized(R.string.busy_creating_directory)) {
             current.mkdir(joinPath(base, name))
         }
     }
 
     fun deleteEntry(entry: FsEntry) {
         if (_state.value.rootBrowsing) {
-            setMessage("root 挂载模式下暂不支持在应用内修改，请使用文件管理器")
+            setMessage(localized(R.string.root_edit_file_manager_only))
             return
         }
 
         val current = session ?: return
         val base = _state.value.browser?.path ?: "/"
 
-        runFsOperation("正在删除…") {
+        runFsOperation(localized(R.string.busy_deleting)) {
             current.delete(joinPath(base, entry.name), entry.isDirectory)
         }
     }
 
     fun renameEntry(entry: FsEntry, newName: String) {
         if (_state.value.rootBrowsing) {
-            setMessage("root 挂载模式下暂不支持在应用内修改，请使用文件管理器")
+            setMessage(localized(R.string.root_edit_file_manager_only))
             return
         }
 
         val current = session ?: return
         val base = _state.value.browser?.path ?: "/"
 
-        runFsOperation("正在重命名…") {
+        runFsOperation(localized(R.string.busy_renaming)) {
             current.rename(joinPath(base, entry.name), joinPath(base, newName))
         }
     }
 
     fun importFile(uri: Uri) {
         if (_state.value.rootBrowsing) {
-            setMessage("root 挂载模式下暂不支持在应用内修改，请使用文件管理器")
+            setMessage(localized(R.string.root_edit_file_manager_only))
             return
         }
 
@@ -1245,13 +1247,13 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         val resolver = getApplication<Application>().contentResolver
 
         viewModelScope.launch {
-            setBusy(true, "正在导入文件…")
+            setBusy(true, localized(R.string.busy_importing_file))
             try {
                 val name = withContext(Dispatchers.IO) {
                     val displayName = queryDisplayName(uri) ?: "imported.bin"
 
                     resolver.openInputStream(uri).use { input ->
-                        requireNotNull(input) { "无法读取所选文件" }
+                        requireNotNull(input) { localized(R.string.error_read_selected_file) }
                         current.importStream(joinPath(base, displayName), input)
                     }
 
@@ -1259,7 +1261,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 refreshDirectory()
-                setMessage("已导入 $name")
+                setMessage(localized(R.string.file_imported, name))
             } catch (e: Exception) {
                 setMessage(describe(e))
             } finally {
@@ -1278,17 +1280,17 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
             val source = File(rootInfo.mountPoint, joinPath(base, entry.name))
 
             viewModelScope.launch {
-                setBusy(true, "正在导出…")
+                setBusy(true, localized(R.string.busy_exporting))
                 try {
                     withContext(Dispatchers.IO) {
                         val resolver = getApplication<Application>().contentResolver
 
                         resolver.openOutputStream(uri)?.use { output ->
                             source.inputStream().use { input -> input.copyTo(output) }
-                        } ?: throw IllegalStateException("无法打开目标文件")
+                        } ?: throw IllegalStateException(localized(R.string.error_open_target_file))
                     }
 
-                    setMessage("已导出 ${entry.name}")
+                    setMessage(localized(R.string.file_exported, entry.name))
                 } catch (e: Exception) {
                     setMessage(describe(e))
                 } finally {
@@ -1303,16 +1305,16 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         val resolver = getApplication<Application>().contentResolver
 
         viewModelScope.launch {
-            setBusy(true, "正在导出文件…")
+            setBusy(true, localized(R.string.busy_exporting_file))
             try {
                 withContext(Dispatchers.IO) {
                     resolver.openOutputStream(uri).use { output ->
-                        requireNotNull(output) { "无法写入所选位置" }
+                        requireNotNull(output) { localized(R.string.error_write_selected_location) }
                         current.exportStream(joinPath(base, entry.name), output)
                     }
                 }
 
-                setMessage("已导出 ${entry.name}")
+                setMessage(localized(R.string.file_exported, entry.name))
             } catch (e: Exception) {
                 setMessage(describe(e))
             } finally {
@@ -1330,7 +1332,10 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.rootBrowsing) {
             // The mount point is outside the app's sandbox, so a content URI
             // cannot be granted for it. A file manager with root can reach it.
-            setMessage("root 挂载的文件请用文件管理器打开：${_state.value.activeRootMount?.mountPoint}")
+            setMessage(localized(
+            R.string.root_file_open_file_manager,
+            _state.value.activeRootMount?.mountPoint.orEmpty()
+        ))
             return
         }
 
@@ -1339,7 +1344,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         val context = getApplication<Application>()
 
         viewModelScope.launch {
-            setBusy(true, "正在准备 ${entry.name}…")
+            setBusy(true, localized(R.string.busy_preparing_file, entry.name))
             try {
                 val target = withContext(Dispatchers.IO) {
                     val dir = File(context.cacheDir, EXPORT_DIR).apply { mkdirs() }
@@ -1367,7 +1372,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                 // repeated on it: without NEW_TASK the chooser cannot be started
                 // from an application context, and the URI grant has to reach the
                 // chooser itself, not just the target it wraps.
-                val chooser = Intent.createChooser(intent, "打开 ${entry.name}").apply {
+                val chooser = Intent.createChooser(intent, localized(R.string.open_with_title, entry.name)).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
@@ -1482,6 +1487,10 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun localized(resId: Int, vararg args: Any): String =
+        AppLanguageManager.localizedContext(getApplication<Application>())
+            .getString(resId, *args)
+
     private fun setBusy(busy: Boolean, label: String = "") {
         _state.update { it.copy(busy = busy, busyLabel = if (busy) label else "") }
     }
@@ -1496,13 +1505,13 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun describe(e: Throwable): String = when (e) {
         is VcException -> when (e.code) {
-            VcException.WRONG_PASSWORD -> "密码、PIM 或密钥文件不正确"
-            VcException.NOT_FOUND -> "找不到指定的条目"
-            VcException.ALREADY_EXISTS -> "同名条目已存在"
-            VcException.NO_SPACE -> "容器空间不足"
-            VcException.ABORTED -> "操作已取消"
-            VcException.NOT_MOUNTED -> "文件系统尚未挂载"
-            else -> e.message ?: "原生层错误（${e.code}）"
+            VcException.WRONG_PASSWORD -> localized(R.string.error_wrong_password)
+            VcException.NOT_FOUND -> localized(R.string.error_not_found)
+            VcException.ALREADY_EXISTS -> localized(R.string.error_already_exists)
+            VcException.NO_SPACE -> localized(R.string.error_no_space)
+            VcException.ABORTED -> localized(R.string.error_operation_aborted)
+            VcException.NOT_MOUNTED -> localized(R.string.error_not_mounted)
+            else -> e.message ?: localized(R.string.error_native_code, e.code)
         }
 
         else -> e.message ?: e::class.java.simpleName
