@@ -138,3 +138,7 @@ Run JVM unit tests with:
 ## Upstream source and patches
 
 The upstream VeraCrypt checkout is fetched by scripts/fetch_veracrypt.ps1 and kept outside Git. Local Android and performance changes are maintained in patches/. The NTFS driver and provenance are documented in [NTFS support notes](docs/NTFS_SUPPORT.md). See [VERACRYPT_ANDROID_NOTES.md](VERACRYPT_ANDROID_NOTES.md) for development notes and diagnostic commands.
+
+## Star History
+
+[![SimpleCrypt Star History](https://api.star-history.com/svg?repos=make-the-snow-fall/SimpleCrypt&type=date)](https://www.star-history.com/?repos=make-the-snow-fall%2FSimpleCrypt&type=date)
