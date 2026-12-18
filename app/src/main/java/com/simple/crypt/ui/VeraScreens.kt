@@ -1032,6 +1032,7 @@ private fun stageLabel(stage: Int): String = when (stage) {
 @Composable
 private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
     val browser = state.browser ?: return
+    val canModify = state.rootBrowsing || (!state.readOnly && !browser.fsInfo.readOnly)
 
     var showMkdir by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<FsEntry?>(null) }
@@ -1086,6 +1087,13 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
                         text = stringResource(R.string.filesystem_capacity, browser.fsInfo.type, formatSize(browser.fsInfo.totalBytes)),
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (browser.fsInfo.readOnly && !state.rootBrowsing) {
+                        Text(
+                            text = stringResource(R.string.filesystem_readonly_notice),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.volume_size_sector, formatSize(browser.volumeInfo.size), browser.volumeInfo.sectorSize),
                         style = MaterialTheme.typography.bodySmall
@@ -1119,7 +1127,8 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
                     onClick = { showMkdir = true },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    enabled = canModify
                 ) {
                     Icon(Icons.Default.CreateNewFolder, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
@@ -1128,7 +1137,8 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
 
                 OutlinedButton(
                     onClick = { importFileLauncher.launch(arrayOf("*/*")) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    enabled = canModify
                 ) {
                     Icon(Icons.Default.FileUpload, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
@@ -1157,7 +1167,8 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
                                 exportLauncher.launch(entry.name)
                             },
                             onRename = { renameTarget = entry },
-                            onDelete = { viewModel.deleteEntry(entry) }
+                            onDelete = { viewModel.deleteEntry(entry) },
+                            allowModify = canModify && !entry.isReadOnly
                         )
                     }
                 }
@@ -1197,7 +1208,8 @@ private fun EntryRow(
     onOpenFile: () -> Unit,
     onExport: () -> Unit,
     onRename: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    allowModify: Boolean
 ) {
     Card(
         modifier = Modifier
@@ -1238,12 +1250,14 @@ private fun EntryRow(
                 }
             }
 
-            IconButton(onClick = onRename) {
-                Icon(Icons.Default.DriveFileRenameOutline, contentDescription = stringResource(R.string.rename))
-            }
+            if (allowModify) {
+                IconButton(onClick = onRename) {
+                    Icon(Icons.Default.DriveFileRenameOutline, contentDescription = stringResource(R.string.rename))
+                }
 
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
+                }
             }
         }
     }

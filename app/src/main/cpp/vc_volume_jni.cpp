@@ -228,10 +228,16 @@ extern "C"
 			json += "\"loopDevice\":\"" + vcandroid::JsonEscape (info.loopDevice) + "\",";
 			json += "\"dmName\":\"" + vcandroid::JsonEscape (info.dmName) + "\",";
 			json += "\"dmPath\":\"" + vcandroid::JsonEscape (info.dmPath) + "\",";
-			json += "\"mountPoint\":\"" + vcandroid::JsonEscape (info.mountPoint) + "\"";
+			json += "\"mountPoint\":\"" + vcandroid::JsonEscape (info.mountPoint) + "\",";
+			json += "\"filesystemType\":\"" + vcandroid::JsonEscape (info.filesystemType) + "\"";
 			json += "}";
 
 			return env->NewStringUTF (json.c_str ());
+		}
+		catch (const vcandroid::NtfsKernelDriverUnavailable &e)
+		{
+			vcandroid::ThrowVcException (env, vcandroid::kErrorNtfsDriverUnavailable, e.what ());
+			return nullptr;
 		}
 		catch (...)
 		{

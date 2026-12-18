@@ -22,5 +22,6 @@ class VcException(val code: Int, message: String) : IOException(message) {
         const val ALREADY_EXISTS = 9
         const val NO_SPACE = 10
         const val ABORTED = 11
+        const val NTFS_DRIVER_UNAVAILABLE = 13
     }
 }

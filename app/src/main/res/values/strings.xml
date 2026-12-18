@@ -107,6 +107,7 @@
     <string name="refresh">Refresh</string>
     <string name="close_container">Close volume</string>
     <string name="filesystem_capacity">%1$s · Capacity %2$s</string>
+    <string name="filesystem_readonly_notice">Writes are disabled for this volume. Check the read-only setting; if NTFS forced read-only, shut Windows down fully or eject the drive safely before reopening.</string>
     <string name="volume_size_sector">Volume size %1$s · Sector %2$d bytes</string>
     <string name="saf_provider_status">This unlocked volume is available through SAF. Use the button below to open the system file picker. Access ends when the volume closes. Some MIUI file managers may hide third-party SAF sources.</string>
     <string name="browse_volume_in_system_picker">Browse this volume in the system file picker</string>
@@ -145,6 +146,7 @@
     <string name="container_imported">Imported %1$s</string>
     <string name="usb_storage_not_found">No USB mass-storage device found</string>
     <string name="usb_access_denied">USB access was not granted</string>
+    <string name="ntfs_driver_unavailable">The device kernel cannot mount NTFS. Enable the ntfs3 or ntfs kernel driver, or use a compatible kernel.</string>
     <string name="usb_open_failed_eject_system">Cannot open the USB device. The system may have mounted it because it contains an unencrypted partition. Eject it in Settings &gt; Storage, then try again.</string>
     <string name="usb_claim_failed_eject_system">Cannot claim the USB storage interface. The system may already have mounted it. Eject it in Settings &gt; Storage, then try again.</string>
     <string name="busy_reading_partition_table">Reading partition table…</string>

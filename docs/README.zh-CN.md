@@ -14,8 +14,9 @@ SimpleCrypt 是一款独立的 Android VeraCrypt 容器创建与浏览应用。�
 - 通过 DocumentsProvider 把当前已解锁的应用内卷提供给支持 SAF 的文件管理器，按需读写，不在磁盘暂存明文。
 - 在支持的用户态文件系统中创建、重命名和删除条目。
 - 通过 Android USB Host 访问 USB 大容量存储设备，采用 BOT/SCSI。
-- 通过内置用户态文件系统实现浏览 FAT 和 exFAT 卷。
+- 通过内置用户态文件系统浏览 FAT 和 exFAT；通过 libntfs-3g 在无 Root 模式下浏览和管理 NTFS。
 - 可选 Root 挂载：使用 Linux dm-crypt 和设备内核提供的文件系统驱动。
+- Windows 休眠或异常断开后的 NTFS 卷会以只读方式打开；不支持 EFS 加密文件，也不支持写入 NTFS 压缩文件。
 - 显示硬件加速状态；包含 ARMv8.2 SHA-512 自检与回退、可选并行 KDF，以及用户态只读设置。
 
 ## 架构
@@ -32,20 +33,21 @@ flowchart TD
     USB --> JNI
     JNI --> LIB["libveracrypt.so"]
     LIB --> VC["VeraCrypt Core / Crypto / Volume"]
-    LIB --> FS["FAT / exFAT 用户态文件系统"]
+    LIB --> FS["FAT / exFAT / NTFS-3G 用户态文件系统"]
     VM -. "可选 Root 路径" .-> SU["su 授权"]
     SU --> HELPER["dmhelper / device-mapper ioctl"]
     HELPER --> DM["dm-crypt"]
     DM --> SOURCE["容器文件使用 loop / USB 使用块设备"]
     SOURCE --> KERNEL["Android 内核文件系统驱动"]
+    KERNEL --> NTFS["NTFS 内核驱动（Root）"]
     KERNEL --> MOUNT["/sdcard/SimpleCrypt/mounts"]
 ~~~
 
-普通路径由应用进程解密并读取卷数据。通过 SAF 打开的容器会把已授权且支持随机访问的文件描述符交给原生卷后端，无需中间复制，并在应用内浏览。用户态卷保持解锁时，DocumentsProvider 会按需向支持 SAF 的文件管理器提供卷内文件；关闭卷后会撤销该入口。浏览页也可以打开 Android 系统 SAF 目录选择界面，并定位到当前卷；厂商文件管理器是否显示第三方文档源取决于系统实现。Root 模式会请求 Root 管理器授权，通过内核 dm-crypt 建立映射，再由 Android 内核挂载解密后的文件系统；Root 挂载不通过该 provider 暴露。
+普通路径由应用进程解密并读取卷数据。NTFS 通过应用进程中的 libntfs-3g 访问，不需要内核挂载或 Root。通过 SAF 打开的容器会把已授权且支持随机访问的文件描述符交给原生卷后端，无需中间复制，并在应用内浏览。用户态卷保持解锁时，DocumentsProvider 会按需向支持 SAF 的文件管理器提供卷内文件；关闭卷后会撤销该入口。浏览页也可以打开 Android 系统 SAF 目录选择界面，并定位到当前卷；厂商文件管理器是否显示第三方文档源取决于系统实现。Root 模式会请求 Root 管理器授权，通过内核 dm-crypt 建立映射，再由 Android 内核挂载解密后的文件系统；Root 挂载不通过该 provider 暴露。
 
 ## Root 模式
 
-Root 模式为可选功能；普通容器浏览和用户态 USB 路径不需要 Root。
+Root 模式为可选功能；普通容器浏览（包括通过 libntfs-3g 浏览 NTFS）和用户态 USB 路径不需要 Root。
 
 1. 为设备获取 Root 权限并安装/配置 Root 管理器。
 2. 在应用主页打开 **“使用 root 挂载”**，并在 Root 管理器弹出请求时授予权限。
@@ -127,10 +129,10 @@ adb -s <serial> install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
 - DocumentsProvider 仅暴露当前已解锁的用户态卷，关闭卷后入口会消失。浏览页按钮可打开系统 SAF 目录选择界面并定位到当前卷；小米自带文件管理器仍可能不显示第三方 provider。
 - Root 挂载仅支持可由单个 dm-crypt 算法表示的卷，不支持多算法级联。
 - Root 挂载为读写模式。
-- 内置用户态文件系统支持 FAT 和 exFAT；这不代表支持 Android 内核中的所有文件系统。
+- NTFS 由内置 libntfs-3g 在用户态处理。Windows 休眠或异常断开后的卷会以只读方式打开；不支持 EFS 加密文件和写入压缩文件。
 - 普通 USB 路径面向 USB Mass Storage BOT，不实现 UASP。
 - Android 版本、设备内核、Root 管理器和 SELinux 配置可能影响 USB 与 Root 功能。
 
 ## 上游源码与补丁
 
-上游 VeraCrypt 源码由 scripts/fetch_veracrypt.ps1 获取，并保存在 Git 之外；Android 适配和性能相关的本地改动维护在 patches/。开发记录和诊断命令见 [VERACRYPT_ANDROID_NOTES.md](VERACRYPT_ANDROID_NOTES.md)。
+上游 VeraCrypt 源码由 scripts/fetch_veracrypt.ps1 获取，并保存在 Git 之外；Android 适配和性能相关的本地改动维护在 patches/。NTFS 驱动来源和许可说明见 [NTFS_SUPPORT.zh-CN.md](NTFS_SUPPORT.zh-CN.md)（[English](NTFS_SUPPORT.md)）。开发记录和诊断命令见 [VERACRYPT_ANDROID_NOTES.md](../VERACRYPT_ANDROID_NOTES.md)。

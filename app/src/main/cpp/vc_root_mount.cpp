@@ -517,6 +517,7 @@ namespace vcandroid
 		// the volume itself is handed to the kernel afterwards.
 		std::string dmCipher;
 		std::string xtsKeyHex;
+		std::string filesystemType;
 		uint64_t dataOffset = 0;
 		uint64_t dataSize = 0;
 		uint32_t sectorSize = 0;
@@ -547,6 +548,20 @@ namespace vcandroid
 			dataOffset = info.dataOffset;
 			dataSize = info.dataSize;
 			sectorSize = info.sectorSize;
+
+			// Detect NTFS from the decrypted boot sector so the kernel can use
+			// the correct driver instead of relying on mount's auto-probing.
+			if (sectorSize != 0)
+			{
+				std::vector <uint8_t> bootSector (sectorSize);
+				volume->ReadData (0, bootSector.data (), bootSector.size ());
+				if (bootSector.size () >= 11
+					&& memcmp (bootSector.data () + 3, "NTFS    ", 8) == 0)
+				{
+					filesystemType = "ntfs";
+					result.filesystemType = "NTFS";
+				}
+			}
 		}
 
 		if (sectorSize == 0 || dataSize == 0)
@@ -660,13 +675,36 @@ namespace vcandroid
 			// umask is what makes the content readable by other apps. NTFS and
 			// ext4 do not accept that option, which is why the plain mount is
 			// tried as well before giving up.
-			CommandResult mounted = RunAsRoot (nsenter + "mount -o umask=000 "
-				+ result.dmPath + " \"" + mountPoint + "\"");
+			const std::string mountTarget = result.dmPath + " \"" + mountPoint + "\"";
+			CommandResult mounted;
 
-			if (mounted.exitCode != 0)
+			if (filesystemType == "ntfs")
 			{
-				RunAsRootOrThrow (nsenter + "mount " + result.dmPath
-					+ " \"" + mountPoint + "\"");
+				// NTFS3 is the modern read/write kernel driver. Older kernels may
+				// expose the legacy driver as "ntfs", so try that only if ntfs3
+				// cannot mount the volume.
+				mounted = RunAsRoot (nsenter + "mount -t ntfs3 -o iocharset=utf8,umask=000 "
+					+ mountTarget);
+				if (mounted.exitCode != 0)
+					mounted = RunAsRoot (nsenter + "mount -t ntfs3 " + mountTarget);
+				if (mounted.exitCode != 0)
+					mounted = RunAsRoot (nsenter + "mount -t ntfs -o iocharset=utf8,umask=000 "
+						+ mountTarget);
+				if (mounted.exitCode != 0)
+					mounted = RunAsRoot (nsenter + "mount -t ntfs " + mountTarget);
+
+				if (mounted.exitCode != 0)
+					throw NtfsKernelDriverUnavailable (
+						"NTFS detected, but neither the ntfs3 nor ntfs kernel driver "
+						"could mount it: " + mounted.output);
+			}
+			else
+			{
+				mounted = RunAsRoot (nsenter + "mount -o umask=000 "
+					+ mountTarget);
+
+				if (mounted.exitCode != 0)
+					RunAsRootOrThrow (nsenter + "mount " + mountTarget);
 			}
 
 			// Covers the filesystems that ignore umask, and any entry the mount

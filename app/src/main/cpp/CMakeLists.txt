@@ -180,6 +180,27 @@ set(VC_CORE_SOURCES
 # Android glue
 # ---------------------------------------------------------------------------
 
+# libntfs-3g, used through a caller-supplied ntfs_device_operations block layer.
+# Only the NTFS library and mkntfs formatter are built; FUSE and path-based Unix
+# device I/O are not used by the app.
+file(GLOB NTFS3G_SRCS "ntfs-3g/libntfs-3g/*.c")
+set(MKNTFS_SRCS
+    ntfs-3g/ntfsprogs/mkntfs.c
+    ntfs-3g/ntfsprogs/sd.c
+    ntfs-3g/ntfsprogs/utils.c
+    ntfs-3g/ntfsprogs/attrdef.c
+    ntfs-3g/ntfsprogs/boot.c
+)
+add_library(ntfs3g STATIC ${NTFS3G_SRCS} ${MKNTFS_SRCS})
+target_compile_definitions(ntfs3g PRIVATE HAVE_CONFIG_H _FILE_OFFSET_BITS=64 OTG_MKNTFS_LIBRARY)
+target_include_directories(ntfs3g PUBLIC ntfs-3g/include/ntfs-3g PRIVATE ntfs ntfs-3g/ntfsprogs)
+set_source_files_properties(${MKNTFS_SRCS}
+    PROPERTIES COMPILE_DEFINITIONS "HAVE_GETOPT_H;HAVE_LIBGEN_H")
+target_compile_options(ntfs3g PRIVATE -w -Wno-address-of-packed-member -Wno-unused-but-set-variable)
+
+add_library(ntfs-jni OBJECT ntfs/NtfsNative.cpp)
+target_include_directories(ntfs-jni PRIVATE ntfs ntfs-3g/include/ntfs-3g)
+
 set(VC_ANDROID_SOURCES
     vc_android_core.cpp
     vc_common.cpp
@@ -201,6 +222,7 @@ add_library(veracrypt SHARED
     ${VC_VOLUME_SOURCES}
     ${VC_CORE_SOURCES}
     ${VC_ANDROID_SOURCES}
+    $<TARGET_OBJECTS:ntfs-jni>
 )
 
 target_include_directories(veracrypt PRIVATE
@@ -281,4 +303,4 @@ set_source_files_properties(
     ${VERACRYPT_SRC_DIR}/Crypto/jitterentropy-base.c
     PROPERTIES COMPILE_OPTIONS "-O0")
 
-target_link_libraries(veracrypt PRIVATE android log dl)
+target_link_libraries(veracrypt PRIVATE android log dl ntfs3g)

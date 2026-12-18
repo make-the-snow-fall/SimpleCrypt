@@ -26,7 +26,8 @@ namespace vcandroid
 		kErrorNotFound = 8,
 		kErrorAlreadyExists = 9,
 		kErrorNoSpace = 10,
-		kErrorAborted = 11
+		kErrorAborted = 11,
+		kErrorNtfsDriverUnavailable = 13
 	};
 
 	// Throws com.simple.crypt.vc.VcException(int code, String message).

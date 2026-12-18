@@ -107,6 +107,7 @@
     <string name="refresh">刷新</string>
     <string name="close_container">关闭容器</string>
     <string name="filesystem_capacity">%1$s · 容量 %2$s</string>
+    <string name="filesystem_readonly_notice">当前卷已禁用写入。请检查只读设置；若 NTFS 因 Windows 休眠或未安全弹出而只读，请在 Windows 正常关机或安全弹出后重新打开。</string>
     <string name="volume_size_sector">卷大小 %1$s · 扇区 %2$d 字节</string>
     <string name="saf_provider_status">已向 SAF 提供当前卷。可点下方按钮打开系统文件界面；卷关闭后访问会结束。部分 MIUI 文件管理器可能不显示第三方 SAF 卷。</string>
     <string name="browse_volume_in_system_picker">用系统文件界面浏览此卷</string>
@@ -145,6 +146,7 @@
     <string name="container_imported">已导入 %1$s</string>
     <string name="usb_storage_not_found">未找到 USB 大容量存储设备</string>
     <string name="usb_access_denied">未获得 USB 访问权限</string>
+    <string name="ntfs_driver_unavailable">设备内核无法挂载 NTFS。请启用 ntfs3 或 ntfs 内核驱动，或换用提供兼容驱动的内核。</string>
     <string name="usb_open_failed_eject_system">无法打开 USB 设备。若盘上有未加密分区，系统可能已自动挂载；请先在“设置 &gt; 存储”中弹出设备后重试。</string>
     <string name="usb_claim_failed_eject_system">无法独占 USB 大容量存储接口，设备可能已被系统挂载；请先在“设置 &gt; 存储”中弹出设备后重试。</string>
     <string name="busy_reading_partition_table">正在读取分区表…</string>

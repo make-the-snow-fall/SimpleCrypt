@@ -105,6 +105,13 @@ extern "C"
 				uint8_t boot[512];
 				session->device->Read (0, boot, sizeof (boot));
 
+				if (memcmp (boot + 3, "NTFS    ", 8) == 0)
+				{
+					ThrowVcException (env, kErrorUnsupported,
+						"NTFS is handled by the bundled user-space NTFS-3G backend");
+					return nullptr;
+				}
+
 				if (memcmp (boot + 3, "EXFAT   ", 8) == 0)
 				{
 					session->exfatFs = std::shared_ptr <fat::ExFatFs> (

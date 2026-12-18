@@ -14,8 +14,9 @@ SimpleCrypt is an independent Android app for creating and browsing VeraCrypt vo
 - Share an unlocked in-app volume with SAF-capable file browsers through a document provider, without staging decrypted files on disk.
 - Create, rename, and delete entries in supported user-space filesystems.
 - Access USB mass-storage devices through Android USB Host using BOT/SCSI.
-- Browse FAT and exFAT volumes through the bundled user-space filesystem implementations.
+- Browse FAT and exFAT through the bundled user-space filesystems; browse and manage NTFS without Root through libntfs-3g.
 - Optional Root mounting through Linux dm-crypt and filesystem drivers available in the device kernel.
+- NTFS volumes left hibernated or unclean by Windows open read-only. EFS-encrypted files and writes to compressed NTFS files are unsupported.
 - Hardware-acceleration status, ARMv8.2 SHA-512 self-test and fallback, optional parallel KDF, and a user-space read-only setting.
 
 ## Architecture
@@ -32,20 +33,21 @@ flowchart TD
     USB --> JNI
     JNI --> LIB["libveracrypt.so"]
     LIB --> VC["VeraCrypt Core / Crypto / Volume"]
-    LIB --> FS["FAT / exFAT user-space filesystem"]
+    LIB --> FS["FAT / exFAT / NTFS-3G user-space filesystems"]
     VM -. "optional Root path" .-> SU["su authorization"]
     SU --> HELPER["dmhelper / device-mapper ioctl"]
     HELPER --> DM["dm-crypt"]
     DM --> SOURCE["loop device for container / block device for USB"]
     SOURCE --> KERNEL["Android kernel filesystem driver"]
+    KERNEL --> NTFS["NTFS via ntfs3 / ntfs kernel driver (Root)"]
     KERNEL --> MOUNT["/sdcard/SimpleCrypt/mounts"]
 ~~~
 
-The regular path decrypts and reads volume data inside the app process. SAF-opened containers pass an authorized, seekable file descriptor to the native volume backend and are browsed in the app without an intermediate copy. While a user-space volume remains unlocked, the DocumentsProvider exposes its files to SAF-capable file browsers on demand; closing the volume removes the provider root. The Browser screen can open Android's system SAF tree picker at the active volume root. Whether a manufacturer's file manager lists third-party document providers depends on that system app. Root mode asks a superuser manager to configure a kernel dm-crypt mapping and mounts the decrypted filesystem through the Android kernel; Root mounts are not exposed by the provider.
+The regular path decrypts and reads volume data inside the app process. NTFS uses the bundled libntfs-3g library in the app process, so it does not need a kernel mount or Root. SAF-opened containers pass an authorized, seekable file descriptor to the native volume backend and are browsed in the app without an intermediate copy. While a user-space volume remains unlocked, the DocumentsProvider exposes its files to SAF-capable file browsers on demand; closing the volume removes the provider root. The Browser screen can open Android's system SAF tree picker at the active volume root. Whether a manufacturer's file manager lists third-party document providers depends on that system app. Root mode asks a superuser manager to configure a kernel dm-crypt mapping and mounts the decrypted filesystem through the Android kernel; Root mounts are not exposed by the provider.
 
 ## Root mode
 
-Root mode is optional; regular container browsing and the user-space USB path do not require root.
+Root mode is optional; regular container browsing, including NTFS through libntfs-3g, and the user-space USB path do not require root.
 
 1. Root the device and install/configure a superuser manager.
 2. On the home screen, enable **Use root mount**. Approve the app's request when prompted by the superuser manager.
@@ -127,10 +129,10 @@ Run JVM unit tests with:
 - The DocumentsProvider exposes only the active user-space volume and withdraws its root when that volume closes. The Browser screen can open the system SAF tree picker at that volume; Xiaomi's built-in file manager may still hide third-party roots.
 - Root mounting supports only volumes representable by a single dm-crypt cipher; cascaded ciphers are unsupported.
 - Root mounts are read-write.
-- The bundled user-space filesystem path supports FAT and exFAT; this does not imply support for every filesystem available in Android kernels.
+- NTFS is handled by bundled libntfs-3g in user space. Volumes left hibernated or unclean by Windows open read-only; EFS-encrypted files and writes to compressed files are unsupported.
 - The regular USB path targets USB Mass Storage BOT and does not implement UASP.
 - Device kernel, Android version, Root manager, and SELinux configuration can affect USB and Root features.
 
 ## Upstream source and patches
 
-The upstream VeraCrypt checkout is fetched by scripts/fetch_veracrypt.ps1 and kept outside Git. Local Android and performance changes are maintained in patches/. See [VERACRYPT_ANDROID_NOTES.md](VERACRYPT_ANDROID_NOTES.md) for development notes and diagnostic commands.
+The upstream VeraCrypt checkout is fetched by scripts/fetch_veracrypt.ps1 and kept outside Git. Local Android and performance changes are maintained in patches/. The NTFS driver and provenance are documented in [NTFS support notes](docs/NTFS_SUPPORT.md). See [VERACRYPT_ANDROID_NOTES.md](VERACRYPT_ANDROID_NOTES.md) for development notes and diagnostic commands.

@@ -23,11 +23,21 @@
 #define VC_ROOT_MOUNT_H
 
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace vcandroid
 {
+	class NtfsKernelDriverUnavailable : public std::runtime_error
+	{
+	public:
+		explicit NtfsKernelDriverUnavailable (const std::string &message)
+			: std::runtime_error (message)
+		{
+		}
+	};
+
 	// True when a superuser binary is present and grants root to this process.
 	bool IsRootAvailable ();
 
@@ -38,6 +48,7 @@ namespace vcandroid
 		std::string dmName;
 		std::string dmPath;
 		std::string mountPoint;
+		std::string filesystemType;
 		bool isBlockDevice;
 		bool mounted;
 

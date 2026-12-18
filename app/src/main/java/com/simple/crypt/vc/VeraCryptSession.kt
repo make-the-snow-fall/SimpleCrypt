@@ -19,6 +19,7 @@ class VeraCryptSession private constructor(
     val path: String,
     val readOnly: Boolean
 ) : Closeable {
+    private var ntfsFileSystem: NtfsFileSystem? = null
 
     val isOpen: Boolean get() = handle != 0L
 
@@ -28,20 +29,52 @@ class VeraCryptSession private constructor(
 
     // --- filesystem ---------------------------------------------------------
 
-    /** Parses the FAT filesystem inside the volume. */
-    fun mount(): FsInfo = FsInfo.fromJson(VeraCryptNative.nativeFsMount(requireHandle()))
+    /**
+     * Mounts the volume filesystem in the app. FAT, exFAT and NTFS are handled
+     * in user space; NTFS uses the bundled libntfs-3g driver.
+     */
+    fun mount(): FsInfo {
+        ntfsFileSystem?.let { return it.info }
+
+        val volumeInfo = info
+        if (volumeInfo.sectorSize > 0 && volumeInfo.encryptedSize >= volumeInfo.sectorSize) {
+            val bootSector = readData(0, volumeInfo.sectorSize)
+            if (NtfsFileSystem.hasNtfsSignature(bootSector)) {
+                val device = NtfsIoDevice(
+                    session = this,
+                    blockSize = volumeInfo.sectorSize,
+                    sizeBytes = volumeInfo.encryptedSize
+                )
+                val mounted = NtfsFileSystem.mount(device, readOnly)
+                ntfsFileSystem = mounted
+                return mounted.info
+            }
+        }
+
+        return FsInfo.fromJson(VeraCryptNative.nativeFsMount(requireHandle()))
+    }
 
     fun unmount() {
-        if (isOpen) {
+        if (!isOpen) return
+        val ntfs = ntfsFileSystem
+        if (ntfs != null) {
+            try {
+                ntfs.close()
+            } finally {
+                ntfsFileSystem = null
+            }
+        } else {
             VeraCryptNative.nativeFsUnmount(handle)
         }
     }
 
     fun list(path: String): List<FsEntry> =
-        FsEntry.listFromJson(VeraCryptNative.nativeFsList(requireHandle(), path))
+        ntfsFileSystem?.list(path)
+            ?: FsEntry.listFromJson(VeraCryptNative.nativeFsList(requireHandle(), path))
 
     fun stat(path: String): FsEntry =
-        FsEntry.fromJson(JSONObject(VeraCryptNative.nativeFsStat(requireHandle(), path)))
+        ntfsFileSystem?.stat(path)
+            ?: FsEntry.fromJson(JSONObject(VeraCryptNative.nativeFsStat(requireHandle(), path)))
 
     fun exists(path: String): Boolean = try {
         stat(path)
@@ -50,30 +83,52 @@ class VeraCryptSession private constructor(
         if (e.code == VcException.NOT_FOUND) false else throw e
     }
 
-    fun createFile(path: String) = VeraCryptNative.nativeFsCreateFile(requireHandle(), path)
+    fun createFile(path: String) {
+        val ntfs = ntfsFileSystem
+        if (ntfs != null) ntfs.createFile(path)
+        else VeraCryptNative.nativeFsCreateFile(requireHandle(), path)
+    }
 
-    fun mkdir(path: String) = VeraCryptNative.nativeFsMkdir(requireHandle(), path)
+    fun mkdir(path: String) {
+        val ntfs = ntfsFileSystem
+        if (ntfs != null) ntfs.createDirectory(path)
+        else VeraCryptNative.nativeFsMkdir(requireHandle(), path)
+    }
 
-    fun delete(path: String, recursive: Boolean) =
-        VeraCryptNative.nativeFsDelete(requireHandle(), path, recursive)
+    fun delete(path: String, recursive: Boolean) {
+        val ntfs = ntfsFileSystem
+        if (ntfs != null) ntfs.delete(path, recursive)
+        else VeraCryptNative.nativeFsDelete(requireHandle(), path, recursive)
+    }
 
-    fun rename(from: String, to: String) =
-        VeraCryptNative.nativeFsRename(requireHandle(), from, to)
+    fun rename(from: String, to: String) {
+        val ntfs = ntfsFileSystem
+        if (ntfs != null) ntfs.rename(from, to)
+        else VeraCryptNative.nativeFsRename(requireHandle(), from, to)
+    }
 
-    fun truncate(path: String, size: Long) =
-        VeraCryptNative.nativeFsTruncate(requireHandle(), path, size)
+    fun truncate(path: String, size: Long) {
+        val ntfs = ntfsFileSystem
+        if (ntfs != null) ntfs.truncate(path, size)
+        else VeraCryptNative.nativeFsTruncate(requireHandle(), path, size)
+    }
 
-    fun freeSpace(): Long = VeraCryptNative.nativeFsFreeSpace(requireHandle())
+    fun freeSpace(): Long = ntfsFileSystem?.freeSpace
+        ?: VeraCryptNative.nativeFsFreeSpace(requireHandle())
 
     fun read(path: String, offset: Long, length: Int): ByteArray =
-        VeraCryptNative.nativeFsRead(requireHandle(), path, offset, length)
+        ntfsFileSystem?.read(path, offset, length)
+            ?: VeraCryptNative.nativeFsRead(requireHandle(), path, offset, length)
 
-    fun write(path: String, offset: Long, data: ByteArray) =
-        VeraCryptNative.nativeFsWrite(requireHandle(), path, offset, data)
+    fun write(path: String, offset: Long, data: ByteArray) {
+        val ntfs = ntfsFileSystem
+        if (ntfs != null) ntfs.write(path, offset, data)
+        else VeraCryptNative.nativeFsWrite(requireHandle(), path, offset, data)
+    }
 
     /** Writes [input] into [remotePath], replacing any existing content. */
     fun importStream(remotePath: String, input: InputStream, onProgress: (Long) -> Unit = {}): Long {
-        val h = requireHandle()
+        requireHandle()
 
         if (exists(remotePath)) {
             truncate(remotePath, 0)
@@ -89,25 +144,25 @@ class VeraCryptSession private constructor(
             if (read <= 0) break
 
             val chunk = if (read == buffer.size) buffer else buffer.copyOf(read)
-            VeraCryptNative.nativeFsWrite(h, remotePath, offset, chunk)
+            write(remotePath, offset, chunk)
 
             offset += read
             onProgress(offset)
         }
 
-        VeraCryptNative.nativeFsFlush(h)
+        flush()
         return offset
     }
 
     /** Copies [remotePath] into [output]. */
     fun exportStream(remotePath: String, output: OutputStream, onProgress: (Long) -> Unit = {}): Long {
-        val h = requireHandle()
+        requireHandle()
         val size = stat(remotePath).size
         var offset = 0L
 
         while (offset < size) {
             val want = minOf(DEFAULT_CHUNK.toLong(), size - offset).toInt()
-            val chunk = VeraCryptNative.nativeFsRead(h, remotePath, offset, want)
+            val chunk = read(remotePath, offset, want)
 
             if (chunk.isEmpty()) break
 
@@ -130,13 +185,20 @@ class VeraCryptSession private constructor(
     fun writeData(offset: Long, data: ByteArray) =
         VeraCryptNative.nativeWriteData(requireHandle(), offset, data)
 
-    fun flush() = VeraCryptNative.nativeFlushVolume(requireHandle())
+    fun flush() {
+        ntfsFileSystem?.flush()
+        VeraCryptNative.nativeFlushVolume(requireHandle())
+    }
 
     override fun close() {
         val h = handle
         if (h != 0L) {
-            handle = 0L
-            VeraCryptNative.nativeCloseVolume(h)
+            try {
+                unmount()
+            } finally {
+                handle = 0L
+                VeraCryptNative.nativeCloseVolume(h)
+            }
         }
     }
 

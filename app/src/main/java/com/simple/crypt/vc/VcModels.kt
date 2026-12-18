@@ -72,7 +72,8 @@ data class FsInfo(
     val clusterSize: Int,
     val totalClusters: Long,
     val totalBytes: Long,
-    val freeBytes: Long
+    val freeBytes: Long,
+    val readOnly: Boolean = false
 ) {
     companion object {
         fun fromJson(json: String): FsInfo {
@@ -85,7 +86,8 @@ data class FsInfo(
                 clusterSize = o.optInt("clusterSize"),
                 totalClusters = o.optLong("totalClusters"),
                 totalBytes = o.optLong("totalBytes"),
-                freeBytes = o.optLong("freeBytes")
+                freeBytes = o.optLong("freeBytes"),
+                readOnly = o.optBoolean("readOnly")
             )
         }
     }

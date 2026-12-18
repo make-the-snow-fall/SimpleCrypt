@@ -76,6 +76,7 @@ data class RootMountInfo(
     val dmName: String,
     val dmPath: String,
     val mountPoint: String,
+    val filesystemType: String = "",
     val usbInterface: String? = null,
     val label: String = ""
 )
@@ -402,7 +403,11 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                     rootMounts = it.rootMounts + info,
                     activeRootMount = info,
                     rootBrowsing = true,
-                    browser = buildRootBrowserState(File(info.mountPoint), "/")
+                    browser = buildRootBrowserState(
+                        File(info.mountPoint),
+                        "/",
+                        info.filesystemType.ifEmpty { "kernel" }
+                    )
                 )
             }
 
@@ -417,7 +422,11 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun buildRootBrowserState(mountPoint: File, path: String): BrowserState {
+    private fun buildRootBrowserState(
+        mountPoint: File,
+        path: String,
+        filesystemType: String = "kernel"
+    ): BrowserState {
         val dir = if (path == "/" || path.isEmpty()) mountPoint else File(mountPoint, path)
 
         val entries = (dir.listFiles() ?: emptyArray())
@@ -460,7 +469,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                 version = ""
             ),
             fsInfo = FsInfo(
-                type = "kernel",
+                type = filesystemType,
                 label = mountPoint.name,
                 bytesPerSector = 512,
                 sectorsPerCluster = 1,
@@ -617,7 +626,8 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
             loopDevice = obj.optString("loopDevice", ""),
             dmName = obj.optString("dmName", ""),
             dmPath = obj.optString("dmPath", ""),
-            mountPoint = obj.optString("mountPoint", "")
+            mountPoint = obj.optString("mountPoint", ""),
+            filesystemType = obj.optString("filesystemType", "")
         )
     }
 
@@ -878,7 +888,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val volumeLabel = pending.device.productName ?: pending.device.deviceName
-                ActiveVolumeRegistry.publish(getApplication(), opened, volumeLabel, readOnly)
+                ActiveVolumeRegistry.publish(getApplication(), opened, volumeLabel, readOnly || browser.fsInfo.readOnly)
                 _state.update { it.copy(browser = browser) }
             } catch (e: Exception) {
                 setMessage(describe(e))
@@ -1031,7 +1041,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                     buildBrowserState(opened, "/", fsInfo)
                 }
 
-                ActiveVolumeRegistry.publish(getApplication(), opened, file.name, readOnly)
+                ActiveVolumeRegistry.publish(getApplication(), opened, file.name, readOnly || browser.fsInfo.readOnly)
                 _state.update { it.copy(browser = browser) }
             } catch (e: Exception) {
                 setMessage(describe(e))
@@ -1079,7 +1089,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                     buildBrowserState(opened, "/", fsInfo)
                 }
 
-                ActiveVolumeRegistry.publish(getApplication(), opened, label, readOnly)
+                ActiveVolumeRegistry.publish(getApplication(), opened, label, readOnly || browser.fsInfo.readOnly)
                 _state.update {
                     it.copy(
                         browser = browser,
@@ -1154,7 +1164,11 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                 setBusy(true, localized(R.string.busy_reading_directory))
                 try {
                     val browser = withContext(Dispatchers.IO) {
-                        buildRootBrowserState(File(rootInfo.mountPoint), path)
+                        buildRootBrowserState(
+                File(rootInfo.mountPoint),
+                path,
+                rootInfo.filesystemType.ifEmpty { "kernel" }
+            )
                     }
                     _state.update { it.copy(browser = browser) }
                 } catch (e: Exception) {
@@ -1505,6 +1519,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun describe(e: Throwable): String = when (e) {
         is VcException -> when (e.code) {
+            VcException.NTFS_DRIVER_UNAVAILABLE -> localized(R.string.ntfs_driver_unavailable)
             VcException.WRONG_PASSWORD -> localized(R.string.error_wrong_password)
             VcException.NOT_FOUND -> localized(R.string.error_not_found)
             VcException.ALREADY_EXISTS -> localized(R.string.error_already_exists)
