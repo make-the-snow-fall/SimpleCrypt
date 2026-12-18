@@ -6,6 +6,8 @@
 
 SimpleCrypt 是一款独立的 Android VeraCrypt 容器创建与浏览应用。界面使用 Kotlin 和 Jetpack Compose；加密、卷头处理和密钥派生由基于部分 VeraCrypt 上游源码构建的 C++ 原生库完成。本项目不是 VeraCrypt 官方版本。
 
+**AI 辅助开发声明（AIGC）。** 本项目使用生成式 AI 辅助编写代码和文档。项目改动会经过审查，发布版本会在测试通过后发行。
+
 ## 功能
 
 - 创建和管理基于文件的 VeraCrypt 容器。

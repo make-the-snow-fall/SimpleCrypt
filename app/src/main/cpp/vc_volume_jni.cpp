@@ -796,6 +796,9 @@ extern "C"
 			if (session->fs)
 				session->fs->Flush ();
 
+			if (session->exfatFs)
+				session->exfatFs->Flush ();
+
 			if (session->volume)
 				session->volume->GetFile ()->Flush ();
 		}

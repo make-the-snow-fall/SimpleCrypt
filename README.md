@@ -6,6 +6,8 @@
 
 SimpleCrypt is an independent Android app for creating and browsing VeraCrypt volumes. The UI uses Kotlin and Jetpack Compose. Encryption, volume-header processing, and key derivation use a native C++ library built from selected upstream VeraCrypt sources. This is not an official VeraCrypt release.
 
+**AI-assisted development (AIGC).** This project uses generative AI to help write code and documentation. Changes are reviewed, and release builds are tested before publication.
+
 ## Features
 
 - Create and manage file-backed VeraCrypt containers.
