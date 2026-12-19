@@ -135,6 +135,20 @@ adb -s <serial> install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
 - 普通 USB 路径面向 USB Mass Storage BOT，不实现 UASP。
 - Android 版本、设备内核、Root 管理器和 SELinux 配置可能影响 USB 与 Root 功能。
 
+## 许可证与依赖
+
+SimpleCrypt 自有代码采用 [GNU 通用公共许可证第 3 版（GPLv3）](../LICENSE)。第三方代码保留各自的许可证和版权声明。
+
+| 组件 | 用途 | 许可证与来源 |
+| --- | --- | --- |
+| VeraCrypt | 原生容器创建、解锁和加密扇区读写 | 构建会编译部分上游源码。各文件标明的 Apache-2.0 部分适用 Apache-2.0，标明继承自 TrueCrypt 的部分适用 TrueCrypt License 3.0。详见 [VeraCrypt 许可证](https://github.com/veracrypt/VeraCrypt/blob/master/License.txt)和各文件的许可声明。 |
+| libntfs-3g | 应用内 NTFS 读写 | 上游库采用 GPL-2.0-or-later。随项目提供的源码和许可文件位于 [app/src/main/cpp/ntfs-3g](../app/src/main/cpp/ntfs-3g)。上游版本见 [NTFS 支持说明](NTFS_SUPPORT.zh-CN.md)。 |
+| OTG Master | NTFS JNI 桥接和 Android 构建配置的改编来源 | [GPL-3.0-or-later](https://github.com/moylali/OTGMaster#license)。适配代码见 [NTFS 桥接](../app/src/main/cpp/ntfs/NtfsNative.cpp)。 |
+| AndroidX、Jetpack Compose 和 Compose Material 3 | Android 集成和应用界面 | [Apache-2.0](https://github.com/androidx/androidx/blob/androidx-main/LICENSE.txt)。应用的直接依赖声明见 [app/build.gradle.kts](../app/build.gradle.kts)。 |
+| dmhelper | 可选 Root 挂载所用的原生可执行文件 | 作为[预编译文件](../app/src/main/assets/dmhelper)随应用打包。本仓库尚未记录其源码和许可证。 |
+
+APK 包含第三方代码。发布前需确认其中 VeraCrypt 代码和预编译辅助程序的再分发授权，并随版本提供对应源码、构建脚本及适用的许可证和版权声明。
+
 ## 上游源码与补丁
 
 上游 VeraCrypt 源码由 scripts/fetch_veracrypt.ps1 获取，并保存在 Git 之外；Android 适配和性能相关的本地改动维护在 patches/。NTFS 驱动来源和许可说明见 [NTFS_SUPPORT.zh-CN.md](NTFS_SUPPORT.zh-CN.md)（[English](NTFS_SUPPORT.md)）。开发记录和诊断命令见 [VERACRYPT_ANDROID_NOTES.md](../VERACRYPT_ANDROID_NOTES.md)。

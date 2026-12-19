@@ -135,6 +135,20 @@ Run JVM unit tests with:
 - The regular USB path targets USB Mass Storage BOT and does not implement UASP.
 - Device kernel, Android version, Root manager, and SELinux configuration can affect USB and Root features.
 
+## License and dependencies
+
+SimpleCrypt's own code is licensed under the [GNU General Public License v3.0](LICENSE). Third-party code retains its original license and notices.
+
+| Component | Role | License and source |
+| --- | --- | --- |
+| VeraCrypt | Native container creation, unlocking, and encrypted sector I/O | The build compiles selected upstream sources. Apache-2.0 applies to portions identified as such, and TrueCrypt License 3.0 applies to inherited portions identified in the source. See the [VeraCrypt license](https://github.com/veracrypt/VeraCrypt/blob/master/License.txt) and individual file notices. |
+| libntfs-3g | In-app NTFS access | The upstream library is distributed under GPL-2.0-or-later. The bundled source and notices are under [app/src/main/cpp/ntfs-3g](app/src/main/cpp/ntfs-3g). See the [NTFS support notes](docs/NTFS_SUPPORT.md) for the upstream revision. |
+| OTG Master | Source of the adapted NTFS JNI bridge and Android build configuration | [GPL-3.0-or-later](https://github.com/moylali/OTGMaster#license). See the [NTFS bridge](app/src/main/cpp/ntfs/NtfsNative.cpp). |
+| AndroidX, Jetpack Compose, and Compose Material 3 | Android integration and user interface | [Apache-2.0](https://github.com/androidx/androidx/blob/androidx-main/LICENSE.txt). Direct app dependencies are declared in [app/build.gradle.kts](app/build.gradle.kts). |
+| dmhelper | Bundled native executable for optional Root mounting | Included as a [prebuilt asset](app/src/main/assets/dmhelper). Its source and license are not documented in this repository. |
+
+The combined APK includes third-party code. Confirm redistribution rights for the VeraCrypt portions and the bundled helper before publishing it. Provide the corresponding source, build scripts, and applicable license and copyright notices with the release.
+
 ## Upstream source and patches
 
 The upstream VeraCrypt checkout is fetched by scripts/fetch_veracrypt.ps1 and kept outside Git. Local Android and performance changes are maintained in patches/. The NTFS driver and provenance are documented in [NTFS support notes](docs/NTFS_SUPPORT.md). See [VERACRYPT_ANDROID_NOTES.md](VERACRYPT_ANDROID_NOTES.md) for development notes and diagnostic commands.
