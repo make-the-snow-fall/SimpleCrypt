@@ -52,12 +52,24 @@ namespace vcandroid
 			}
 		};
 
-		// Runs a shell command through su. The command itself must not contain
-		// single quotes; paths are quoted with double quotes by the callers.
+		// Quote both the filename for the root shell and the command for popen.
+		std::string ShellArgument (const std::string &value)
+		{
+			std::string quoted = "'";
+			for (char c : value)
+			{
+				if (c == '\'')
+					quoted += "'\\''";
+				else
+					quoted += c;
+			}
+			return quoted + "'";
+		}
+
 		CommandResult RunAsRoot (const std::string &command)
 		{
 			CommandResult result;
-			std::string full = "su -c '" + command + "' 2>&1";
+			std::string full = "su -c " + ShellArgument (command) + " 2>&1";
 
 			FILE *pipe = popen (full.c_str (), "r");
 
@@ -588,7 +600,7 @@ namespace vcandroid
 				result.loopDevice = FindFreeLoop ();
 
 				RunAsRootOrThrow ("losetup " + result.loopDevice
-					+ " \"" + sourcePath + "\"");
+					+ " " + ShellArgument (sourcePath));
 
 				dmDevice = result.loopDevice;
 			}
@@ -598,7 +610,7 @@ namespace vcandroid
 			static std::atomic <unsigned int> mountCounter (0);
 
 			char nameBuffer[80];
-			snprintf (nameBuffer, sizeof (nameBuffer), "simplecrypt%lld_%u",
+			snprintf (nameBuffer, sizeof (nameBuffer), "snowvault%lld_%u",
 				static_cast <long long> (time (nullptr)),
 				mountCounter.fetch_add (1));
 			result.dmName = nameBuffer;
@@ -716,8 +728,8 @@ namespace vcandroid
 			// which gives them the app's own owner and mode 770. Another app - a
 			// file manager moving files between two mounts - cannot walk into
 			// them until they are opened up as well.
-			RunAsRoot ("chmod 777 /storage/emulated/0/SimpleCrypt "
-				"/storage/emulated/0/SimpleCrypt/mounts 2>/dev/null; true");
+			RunAsRoot ("chmod 777 /storage/emulated/0/SnowVault "
+				"/storage/emulated/0/SnowVault/mounts 2>/dev/null; true");
 
 			result.mounted = true;
 
@@ -814,7 +826,7 @@ namespace vcandroid
 		if (!IsRootAvailable ())
 			return;
 
-		// Every device this app creates is named simplecrypt<timestamp>, so the
+		// Every device this app creates is named snowvault<timestamp>, so the
 		// leftovers can be recognised without any state of our own.
 		CommandResult devices = RunAsRoot ("dmctl list devices");
 
@@ -830,7 +842,7 @@ namespace vcandroid
 			std::string line = devices.output.substr (position, end - position);
 			position = end + 1;
 
-			if (line.compare (0, 11, "simplecrypt") != 0)
+			if (line.compare (0, 9, "snowvault") != 0)
 				continue;
 
 			size_t colon = line.find (':');
@@ -905,7 +917,7 @@ namespace vcandroid
 		// Every mount attempt creates a directory under /sdcard, and a failed one
 		// leaves it behind empty. rmdir only removes empty directories, so a
 		// directory that is still a mount point is left alone.
-		CommandResult directories = RunAsRoot ("ls /storage/emulated/0/SimpleCrypt/mounts/");
+		CommandResult directories = RunAsRoot ("ls /storage/emulated/0/SnowVault/mounts/");
 
 		size_t directoryPosition = 0;
 
@@ -923,7 +935,7 @@ namespace vcandroid
 			if (name.empty ())
 				continue;
 
-			RunAsRoot ("rmdir /storage/emulated/0/SimpleCrypt/mounts/" + name);
+			RunAsRoot ("rmdir /storage/emulated/0/SnowVault/mounts/" + name);
 		}
 
 		// A container mount goes through a loop device, and a crash leaves that

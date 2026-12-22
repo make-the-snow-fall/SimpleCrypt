@@ -1,10 +1,10 @@
-# SimpleCrypt Android 项目说明
+# SnowVault Android 项目说明
 
 [English](../README.md)
 
 > **项目处于早期开发阶段，不建议用于正式用途。** 当前实现仍在开发中，尚未经过充分加固和广泛验证。请只使用测试卷，保留独立备份，不要把本项目作为访问重要数据的唯一方式。
 
-SimpleCrypt 是一款独立的 Android VeraCrypt 容器创建与浏览应用。界面使用 Kotlin 和 Jetpack Compose；加密、卷头处理和密钥派生由基于部分 VeraCrypt 上游源码构建的 C++ 原生库完成。本项目不是 VeraCrypt 官方版本。
+SnowVault 是一款独立的 Android VeraCrypt 容器创建与浏览应用。界面使用 Kotlin 和 Jetpack Compose；加密、卷头处理和密钥派生由基于部分 VeraCrypt 上游源码构建的 C++ 原生库完成。本项目不是 VeraCrypt 官方版本。
 
 **AI 辅助开发声明（AIGC）。** 本项目使用生成式 AI 辅助编写代码和文档。项目改动会经过审查，发布版本会在测试通过后发行。
 
@@ -42,7 +42,7 @@ flowchart TD
     DM --> SOURCE["容器文件使用 loop / USB 使用块设备"]
     SOURCE --> KERNEL["Android 内核文件系统驱动"]
     KERNEL --> NTFS["NTFS 内核驱动（Root）"]
-    KERNEL --> MOUNT["/sdcard/SimpleCrypt/mounts"]
+    KERNEL --> MOUNT["/sdcard/SnowVault/mounts"]
 ~~~
 
 普通路径由应用进程解密并读取卷数据。NTFS 通过应用进程中的 libntfs-3g 访问，不需要内核挂载或 Root。通过 SAF 打开的容器会把已授权且支持随机访问的文件描述符交给原生卷后端，无需中间复制，并在应用内浏览。用户态卷保持解锁时，DocumentsProvider 会按需向支持 SAF 的文件管理器提供卷内文件；关闭卷后会撤销该入口。浏览页也可以打开 Android 系统 SAF 目录选择界面，并定位到当前卷；厂商文件管理器是否显示第三方文档源取决于系统实现。Root 模式会请求 Root 管理器授权，通过内核 dm-crypt 建立映射，再由 Android 内核挂载解密后的文件系统；Root 挂载不通过该 provider 暴露。
@@ -73,7 +73,7 @@ Root 模式采用读写挂载，改动会直接写入原容器或设备。容器
 ├── app/
 │   └── src/
 │       ├── main/
-│       │   ├── java/com/simple/crypt/
+│       │   ├── java/io/github/make_the_snow_fall/snowvault/
 │       │   │   ├── MainActivity.kt
 │       │   │   ├── ui/              # Compose 界面、ViewModel、主题
 │       │   │   ├── vc/              # 原生接口、卷会话、模型、容器存储
@@ -137,7 +137,7 @@ adb -s <serial> install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
 
 ## 许可证与依赖
 
-SimpleCrypt 自有代码采用 [GNU 通用公共许可证第 3 版（GPLv3）](../LICENSE)。第三方代码保留各自的许可证和版权声明。
+SnowVault 自有代码采用 [GNU 通用公共许可证第 3 版（GPLv3）](../LICENSE)。第三方代码保留各自的许可证和版权声明。
 
 | 组件 | 用途 | 许可证与来源 |
 | --- | --- | --- |

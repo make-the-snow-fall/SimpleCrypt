@@ -1,8 +1,8 @@
 /*
  JNI entry points for VeraCrypt volume operations.
 
- All functions live in com.simple.crypt.vc.VeraCryptNative. Errors are reported
- by throwing com.simple.crypt.vc.VcException with a stable numeric code.
+ All functions live in io.github.make_the_snow_fall.snowvault.vc.VeraCryptNative. Errors are reported
+ by throwing io.github.make_the_snow_fall.snowvault.vc.VcException with a stable numeric code.
 */
 
 #include "vc_vera_headers.h"
@@ -133,7 +133,7 @@ namespace
 
 extern "C"
 {
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeInit (JNIEnv *env, jclass)
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeInit (JNIEnv *env, jclass)
 	{
 		try
 		{
@@ -145,7 +145,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeSelfTest (JNIEnv *env, jclass)
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeSelfTest (JNIEnv *env, jclass)
 	{
 		try
 		{
@@ -158,7 +158,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jstring JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeGetVersion (JNIEnv *env, jclass)
+	JNIEXPORT jstring JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeGetVersion (JNIEnv *env, jclass)
 	{
 		try
 		{
@@ -172,7 +172,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jstring JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeGetAccelerationInfo (JNIEnv *env, jclass)
+	JNIEXPORT jstring JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeGetAccelerationInfo (JNIEnv *env, jclass)
 	{
 		try
 		{
@@ -186,7 +186,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeSetParallelKeyDerivation (JNIEnv *env, jclass, jboolean enabled)
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeSetParallelKeyDerivation (JNIEnv *env, jclass, jboolean enabled)
 	{
 		try
 		{
@@ -198,19 +198,19 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeSetVolumeReadOnly (JNIEnv *env, jclass, jboolean readOnly)
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeSetVolumeReadOnly (JNIEnv *env, jclass, jboolean readOnly)
 	{
 		vcandroid::SetVolumeReadOnly (readOnly);
 	}
 
-	JNIEXPORT jboolean JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeIsRootAvailable (JNIEnv *env, jclass)
+	JNIEXPORT jboolean JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeIsRootAvailable (JNIEnv *env, jclass)
 	{
 		return vcandroid::IsRootAvailable ();
 	}
 
 	// Returns a JSON object describing the mount, which the Kotlin side keeps
 	// around because unmounting needs the loop device and the dm name again.
-	JNIEXPORT jstring JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeRootMount (JNIEnv *env, jclass,
+	JNIEXPORT jstring JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeRootMount (JNIEnv *env, jclass,
 		jstring sourcePath, jboolean isBlockDevice, jbyteArray password, jint pim, jstring mountPoint,
 		jstring helperPath)
 	{
@@ -246,7 +246,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeRootUnmount (JNIEnv *env, jclass,
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeRootUnmount (JNIEnv *env, jclass,
 		jstring loopDevice, jstring dmName, jstring mountPoint)	{
 		try
 		{
@@ -264,7 +264,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jstring JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeBindUsbStorage (JNIEnv *env, jclass,
+	JNIEXPORT jstring JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeBindUsbStorage (JNIEnv *env, jclass,
 		jstring usbInterface)
 	{
 		try
@@ -281,7 +281,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeUnbindUsbStorage (JNIEnv *env, jclass,
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeUnbindUsbStorage (JNIEnv *env, jclass,
 		jstring usbInterface)
 	{
 		try
@@ -294,7 +294,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jstring JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFindEncryptedPartition (JNIEnv *env, jclass,
+	JNIEXPORT jstring JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFindEncryptedPartition (JNIEnv *env, jclass,
 		jstring disk)
 	{
 		try
@@ -311,7 +311,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeCleanupStaleRootMounts (JNIEnv *env, jclass)
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeCleanupStaleRootMounts (JNIEnv *env, jclass)
 	{
 		try
 		{
@@ -323,7 +323,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeStartMountWatchdog (JNIEnv *env, jclass,
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeStartMountWatchdog (JNIEnv *env, jclass,
 		jint appPid, jstring scriptPath)
 	{
 		try
@@ -337,7 +337,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jstring JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFindUsbStorageInterface (JNIEnv *env, jclass,
+	JNIEXPORT jstring JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFindUsbStorageInterface (JNIEnv *env, jclass,
 		jint vendorId, jint productId)
 	{
 		try
@@ -355,7 +355,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeSetSha512Hardware (JNIEnv *env, jclass, jboolean enabled)
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeSetSha512Hardware (JNIEnv *env, jclass, jboolean enabled)
 	{
 		try
 		{
@@ -367,7 +367,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jstring JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeGetAvailableCiphers (JNIEnv *env, jclass)
+	JNIEXPORT jstring JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeGetAvailableCiphers (JNIEnv *env, jclass)
 	{
 		try
 		{
@@ -404,7 +404,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jstring JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeGetAvailableHashes (JNIEnv *env, jclass)
+	JNIEXPORT jstring JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeGetAvailableHashes (JNIEnv *env, jclass)
 	{
 		try
 		{
@@ -442,7 +442,38 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jlong JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeOpenVolume (
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeChangePassword (
+		JNIEnv *env, jclass, jlong handle, jbyteArray replacement, jint pim)
+	{
+		try
+		{
+			auto session = RequireSession (env, handle);
+			if (!session)
+				return;
+			std::lock_guard <std::mutex> lock (session->ioMutex);
+			auto volume = session->volume;
+			if (!volume || volume->GetType () != VeraCrypt::VolumeType::Normal
+				|| !volume->GetLayout ()->HasBackupHeader () || IsVolumeReadOnly ())
+				throw fat::Error ("Password changes require a writable standard container with a backup header");
+
+			const auto length = env->GetArrayLength (replacement);
+			if (length <= 0 || length > 128 || pim < 0)
+				throw VeraCrypt::ParameterIncorrect (SRC_POS);
+			VeraCrypt::SecureBuffer bytes (length);
+			env->GetByteArrayRegion (replacement, 0, length, reinterpret_cast<jbyte *> (bytes.Ptr ()));
+			if (env->ExceptionCheck ())
+				return;
+			auto password = std::make_shared<VeraCrypt::VolumePassword> (bytes.Ptr (), length);
+			// This is a temporary copy. Only the final pass for each header is needed.
+			VeraCrypt::Core->ChangePassword (volume, password, pim, {}, false, {}, 1);
+		}
+		catch (...)
+		{
+			ThrowFromCurrentException (env);
+		}
+	}
+
+	JNIEXPORT jlong JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeOpenVolume (
 		JNIEnv *env, jclass, jstring jpath, jbyteArray jpassword, jint pim,
 		jobjectArray jkeyfiles, jboolean useBackupHeader)
 	{
@@ -504,7 +535,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jlong JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeOpenRawFileVolume (
+	JNIEXPORT jlong JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeOpenRawFileVolume (
 		JNIEnv *env, jclass, jstring jpath, jbyteArray jpassword, jint pim, jboolean useBackupHeader)
 	{
 		try
@@ -546,7 +577,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jlong JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeOpenFdVolume (
+	JNIEXPORT jlong JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeOpenFdVolume (
 		JNIEnv *env, jclass, jint fd, jlong sizeHint, jbyteArray jpassword, jint pim, jboolean useBackupHeader)
 	{
 		try
@@ -582,7 +613,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeCloseVolume (JNIEnv *env, jclass, jlong handle)
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeCloseVolume (JNIEnv *env, jclass, jlong handle)
 	{
 		try
 		{
@@ -624,7 +655,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jstring JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeGetVolumeInfo (JNIEnv *env, jclass, jlong handle)
+	JNIEXPORT jstring JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeGetVolumeInfo (JNIEnv *env, jclass, jlong handle)
 	{
 		try
 		{
@@ -714,7 +745,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jbyteArray JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeReadData (
+	JNIEXPORT jbyteArray JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeReadData (
 		JNIEnv *env, jclass, jlong handle, jlong offset, jint length)
 	{
 		try
@@ -749,7 +780,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeWriteData (
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeWriteData (
 		JNIEnv *env, jclass, jlong handle, jlong offset, jbyteArray jdata)
 	{
 		try
@@ -782,7 +813,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFlushVolume (JNIEnv *env, jclass, jlong handle)
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFlushVolume (JNIEnv *env, jclass, jlong handle)
 	{
 		try
 		{
@@ -808,7 +839,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jlong JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeCreateVolume (
+	JNIEXPORT jlong JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeCreateVolume (
 		JNIEnv *env, jclass, jstring jpath, jlong sizeBytes, jbyteArray jpassword, jint pim,
 		jstring jcipher, jstring jhash, jboolean quick)
 	{
@@ -913,7 +944,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jstring JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeCreateProgress (JNIEnv *env, jclass, jlong handle)
+	JNIEXPORT jstring JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeCreateProgress (JNIEnv *env, jclass, jlong handle)
 	{
 		try
 		{
@@ -963,7 +994,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeCreateWait (JNIEnv *env, jclass, jlong handle)
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeCreateWait (JNIEnv *env, jclass, jlong handle)
 	{
 		try
 		{
@@ -993,7 +1024,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeCreateAbort (JNIEnv *env, jclass, jlong handle)
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeCreateAbort (JNIEnv *env, jclass, jlong handle)
 	{
 		try
 		{
@@ -1008,7 +1039,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeCreateRelease (JNIEnv *env, jclass, jlong handle)
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeCreateRelease (JNIEnv *env, jclass, jlong handle)
 	{
 		try
 		{

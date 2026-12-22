@@ -30,7 +30,7 @@ namespace vcandroid
 		kErrorNtfsDriverUnavailable = 13
 	};
 
-	// Throws com.simple.crypt.vc.VcException(int code, String message).
+	// Throws io.github.make_the_snow_fall.snowvault.vc.VcException(int code, String message).
 	void ThrowVcException (JNIEnv *env, int code, const std::string &message);
 
 	// Re-throws the exception currently being handled as a VcException.

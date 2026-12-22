@@ -18,11 +18,11 @@ while [ -d "/proc/$APP_PID" ]; do
 done
 
 # The mount lives in init's namespace, so the umount has to run there.
-for MOUNT_POINT in $(grep simplecrypt /proc/mounts | awk '{print $2}' | sort -u); do
+for MOUNT_POINT in $(grep snowvault /proc/mounts | awk '{print $2}' | sort -u); do
     nsenter -t 1 -m -- umount "$MOUNT_POINT" 2>/dev/null
 done
 
-for DM_NAME in $(dmctl list devices 2>/dev/null | grep '^simplecrypt' | cut -d: -f1); do
+for DM_NAME in $(dmctl list devices 2>/dev/null | grep '^snowvault' | cut -d: -f1); do
     dmctl delete "$DM_NAME" 2>/dev/null
 done
 
@@ -41,7 +41,7 @@ for LOOP in $(losetup -a 2>/dev/null | grep '/files/containers/' | cut -d: -f1);
     losetup -d "$LOOP" 2>/dev/null
 done
 
-for DIR in /storage/emulated/0/SimpleCrypt/mounts/*; do
+for DIR in /storage/emulated/0/SnowVault/mounts/*; do
     rmdir "$DIR" 2>/dev/null
 done
 

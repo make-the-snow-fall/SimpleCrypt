@@ -5,12 +5,12 @@ plugins {
 }
 
 android {
-    namespace = "com.simple.crypt"
+    namespace = "io.github.make_the_snow_fall.snowvault"
     compileSdk = 34
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
-        applicationId = "com.simple.crypt"
+        applicationId = "io.github.make_the_snow_fall.snowvault"
         minSdk = 29
         targetSdk = 34
         versionCode = 1

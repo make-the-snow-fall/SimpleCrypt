@@ -82,7 +82,7 @@ namespace
 
 extern "C"
 {
-	JNIEXPORT jstring JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFsMount (JNIEnv *env, jclass, jlong handle)
+	JNIEXPORT jstring JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFsMount (JNIEnv *env, jclass, jlong handle)
 	{
 		try
 		{
@@ -151,7 +151,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFsUnmount (JNIEnv *env, jclass, jlong handle)
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFsUnmount (JNIEnv *env, jclass, jlong handle)
 	{
 		try
 		{
@@ -180,7 +180,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFsFlush (JNIEnv *env, jclass, jlong handle)
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFsFlush (JNIEnv *env, jclass, jlong handle)
 	{
 		try
 		{
@@ -202,7 +202,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jstring JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFsList (
+	JNIEXPORT jstring JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFsList (
 		JNIEnv *env, jclass, jlong handle, jstring jpath)
 	{
 		try
@@ -241,7 +241,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jstring JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFsStat (
+	JNIEXPORT jstring JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFsStat (
 		JNIEnv *env, jclass, jlong handle, jstring jpath)
 	{
 		try
@@ -267,7 +267,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jbyteArray JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFsRead (
+	JNIEXPORT jbyteArray JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFsRead (
 		JNIEnv *env, jclass, jlong handle, jstring jpath, jlong offset, jint length)
 	{
 		try
@@ -299,7 +299,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFsWrite (
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFsWrite (
 		JNIEnv *env, jclass, jlong handle, jstring jpath, jlong offset, jbyteArray jdata)
 	{
 		try
@@ -324,7 +324,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFsCreateFile (
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFsCreateFile (
 		JNIEnv *env, jclass, jlong handle, jstring jpath)
 	{
 		try
@@ -346,7 +346,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFsMkdir (
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFsMkdir (
 		JNIEnv *env, jclass, jlong handle, jstring jpath)
 	{
 		try
@@ -368,7 +368,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFsDelete (
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFsDelete (
 		JNIEnv *env, jclass, jlong handle, jstring jpath, jboolean recursive)
 	{
 		try
@@ -390,7 +390,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFsRename (
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFsRename (
 		JNIEnv *env, jclass, jlong handle, jstring jfrom, jstring jto)
 	{
 		try
@@ -413,7 +413,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFsTruncate (
+	JNIEXPORT void JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFsTruncate (
 		JNIEnv *env, jclass, jlong handle, jstring jpath, jlong size)
 	{
 		try
@@ -435,7 +435,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jlong JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeFsFreeSpace (JNIEnv *env, jclass, jlong handle)
+	JNIEXPORT jlong JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeFsFreeSpace (JNIEnv *env, jclass, jlong handle)
 	{
 		try
 		{

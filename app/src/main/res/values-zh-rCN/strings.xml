@@ -1,9 +1,9 @@
 <resources>
-    <string name="app_name">SimpleCrypt</string>
+    <string name="app_name">SnowVault</string>
 
     <string name="home_settings">设置</string>
     <string name="home_containers">容器</string>
-    <string name="home_disks">硬盘挂载</string>
+    <string name="home_disks">挂载</string>
     <string name="refresh_containers">刷新容器</string>
     <string name="open_container_named">打开 %1$s</string>
     <string name="open_saf_container">打开 SAF 容器</string>
@@ -182,4 +182,30 @@
     <string name="error_not_mounted">文件系统尚未挂载</string>
     <string name="error_native_code">原生层错误（%1$d）</string>
     <string name="documents_root_summary">当前已解锁卷</string>
+    <string name="system_files">系统文件</string>
+    <string name="pin_files">添加系统文件到桌面</string>
+    <string name="open_files">打开系统文件管理器</string>
+    <string name="pin_requested">已请求添加快捷方式，请按桌面提示确认。</string>
+    <string name="pin_failed">请在系统设置中允许 SnowVault 创建桌面快捷方式后重试。</string>
+    <string name="pin_unsupported">当前桌面不支持固定快捷方式，可在此直接打开系统文件。</string>
+    <string name="files_unavailable">系统文件管理器不可用。</string>
+    <string name="files_hint">若系统隐藏了文件管理器入口，将尝试打开系统目录选择器。小米设备若未添加成功，请允许 SnowVault 创建桌面快捷方式。</string>
+    <string name="declarations">关于与声明</string>
+    <string name="notice_text">SnowVault 是独立开发的 VeraCrypt 兼容应用，处于早期测试阶段。请保留独立备份，避免用于正式用途。\n\n代码与文档由生成式 AI 辅助编写，版本通过测试后才会发布。\n\n自有代码采用 GPLv3。第三方组件保留原许可，包括 VeraCrypt 核心（Apache 2.0 和 TrueCrypt License 3.0）、NTFS-3G（GPLv2 或更高版本）、改编的 OTG Master 桥接（GPLv3 或更高版本）及 AndroidX（Apache 2.0）。</string>
+    <string name="container_actions">容器操作</string>
+    <string name="export_container">导出加密容器</string>
+    <string name="change_password">修改密码</string>
+    <string name="new_password">新密码</string>
+    <string name="password_hint">请输入当前 PIM。改密需要与容器等大的临时空间，已有备份仍使用旧密码。</string>
+    <string name="password_changed">容器密码已修改</string>
+    <string name="bad_container_name">名称无效或文件已存在</string>
+    <string name="remove_container">确定从本机删除 %1$s 吗？</string>
+    <string name="unmount_first">请先卸载容器再操作。</string>
+    <string name="manage_failed">容器操作失败，请检查剩余空间和访问权限。</string>
+    <string name="same_password">新密码不能与旧密码相同</string>
+    <string name="invalid_pim">请输入有效的 PIM</string>
+    <string name="renamed">已重命名为 %1$s</string>
+    <string name="project_page">在 GitHub 查看项目与许可</string>
+    <string name="deleted_container">已删除 %1$s</string>
+    <string name="password_limits">仅支持有备份卷头的普通本地容器。新密码最多 128 个 UTF-8 字节。</string>
 </resources>

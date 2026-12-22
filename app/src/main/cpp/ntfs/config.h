@@ -3,7 +3,7 @@
  *
  * Upstream generates this with autoconf, which cannot run against the NDK. Only
  * what libntfs-3g itself tests is defined; FUSE, ntfsprogs and the default unix
- * device I/O are not built (the device is SimpleCrypt's decrypted block layer,
+ * device I/O are not built (the device is SnowVault's decrypted block layer,
  * reached through the ntfs_device_operations in NtfsNative.cpp).
  */
 #ifndef OTG_NTFS_CONFIG_H

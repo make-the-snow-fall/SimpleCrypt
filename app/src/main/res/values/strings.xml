@@ -1,9 +1,9 @@
 <resources>
-    <string name="app_name">SimpleCrypt</string>
+    <string name="app_name">SnowVault</string>
 
     <string name="home_settings">Settings</string>
     <string name="home_containers">Containers</string>
-    <string name="home_disks">Disk mounts</string>
+    <string name="home_disks">Mount</string>
     <string name="refresh_containers">Refresh containers</string>
     <string name="open_container_named">Open %1$s</string>
     <string name="open_saf_container">Open SAF container</string>
@@ -182,4 +182,30 @@
     <string name="error_not_mounted">Filesystem is not mounted</string>
     <string name="error_native_code">Native error (%1$d)</string>
     <string name="documents_root_summary">Currently unlocked volume</string>
+    <string name="system_files">System Files</string>
+    <string name="pin_files">Add Files to home screen</string>
+    <string name="open_files">Open system Files</string>
+    <string name="pin_requested">Shortcut requested. Confirm on your home screen if prompted.</string>
+    <string name="pin_failed">Allow home screen shortcuts for SnowVault in system settings and try again.</string>
+    <string name="pin_unsupported">This launcher does not support pinning. Use Open system Files here.</string>
+    <string name="files_unavailable">System Files is unavailable.</string>
+    <string name="files_hint">If the system hides Files, the shortcut will try the system folder picker. On Xiaomi, allow home screen shortcuts for SnowVault if needed.</string>
+    <string name="declarations">About &amp; notices</string>
+    <string name="notice_text">SnowVault is an independent Android app for VeraCrypt volumes. This early version is intended for testing. Keep independent backups.\n\nGenerative AI assisted with code and documentation. Release builds are tested before publication.\n\nSnowVault code is licensed under GPLv3. Third-party components retain their licenses, including the VeraCrypt core (Apache 2.0 and TrueCrypt License 3.0), NTFS-3G (GPLv2 or later), the adapted OTG Master bridge (GPLv3 or later) and AndroidX (Apache 2.0).</string>
+    <string name="container_actions">Container actions</string>
+    <string name="export_container">Export encrypted container</string>
+    <string name="change_password">Change password</string>
+    <string name="new_password">New password</string>
+    <string name="password_hint">Use the current PIM. A temporary copy requires free space equal to the container size. Existing backups keep the old password.</string>
+    <string name="password_changed">Container password changed</string>
+    <string name="bad_container_name">Invalid name or file already exists</string>
+    <string name="remove_container">Delete %1$s from this device?</string>
+    <string name="unmount_first">Close the container before managing it.</string>
+    <string name="manage_failed">Could not complete the container operation. Check storage and permissions.</string>
+    <string name="same_password">Choose a different password</string>
+    <string name="invalid_pim">Enter a valid PIM</string>
+    <string name="renamed">Renamed to %1$s</string>
+    <string name="project_page">Project and licenses on GitHub</string>
+    <string name="deleted_container">Deleted %1$s</string>
+    <string name="password_limits">For standard local containers with a backup header. New passwords may use up to 128 UTF-8 bytes.</string>
 </resources>

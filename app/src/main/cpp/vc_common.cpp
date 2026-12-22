@@ -158,7 +158,7 @@ namespace vcandroid
 		if (env->ExceptionCheck ())
 			return;
 
-		jclass exceptionClass = env->FindClass ("com/simple/crypt/vc/VcException");
+		jclass exceptionClass = env->FindClass ("io/github/make_the_snow_fall/snowvault/vc/VcException");
 
 		if (exceptionClass == nullptr)
 		{

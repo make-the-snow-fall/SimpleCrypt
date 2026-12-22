@@ -231,7 +231,7 @@ namespace
 
 extern "C"
 {
-	JNIEXPORT jlong JNICALL Java_com_simple_crypt_vc_VeraCryptNative_nativeOpenUsbVolume (
+	JNIEXPORT jlong JNICALL Java_io_github_make_1the_1snow_1fall_snowvault_vc_VeraCryptNative_nativeOpenUsbVolume (
 		JNIEnv *env, jclass, jobject blockDevice, jbyteArray jpassword, jint pim, jboolean useBackupHeader)
 	{
 		try

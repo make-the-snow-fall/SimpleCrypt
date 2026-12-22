@@ -1,5 +1,5 @@
 /*
- * JNI bridge adapted from OTG Master for SimpleCrypt and libntfs-3g.
+ * JNI bridge adapted from OTG Master for SnowVault and libntfs-3g.
  * This derived bridge is distributed under GPL-3.0-or-later.
  *
  * The volume is reached through ntfs-3g's own pluggable device layer
@@ -244,7 +244,7 @@ static bool isDir(ntfs_inode *ni) {
 }
 
 static jobject makeNode(JNIEnv *env, ntfs_inode *ni, const char *name) {
-    jclass cls = env->FindClass("com/simple/crypt/vc/NtfsNode");
+    jclass cls = env->FindClass("io/github/make_the_snow_fall/snowvault/vc/NtfsNode");
     jmethodID ctor = env->GetMethodID(cls, "<init>", "(JLjava/lang/String;ZJJJJZ)V");
     jstring jname = env->NewStringUTF(name);
     bool dir = isDir(ni);
@@ -325,7 +325,7 @@ static ntfs_volume *tryMount(struct otg_ntfs *h, ntfs_mount_flags flags, int *er
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_simple_crypt_vc_NtfsNative_mount(JNIEnv *env, jobject, jobject blockDevice,
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_mount(JNIEnv *env, jobject, jobject blockDevice,
                                                jlong sizeBytes, jboolean readOnly) {
     static bool logInit = false;
     if (!logInit) {
@@ -341,13 +341,13 @@ Java_com_simple_crypt_vc_NtfsNative_mount(JNIEnv *env, jobject, jobject blockDev
     if (!h) return 0;
     env->GetJavaVM(&h->vm);
     h->blockDevice = env->NewGlobalRef(blockDevice);
-    jclass cls = env->FindClass("com/simple/crypt/vc/NtfsNative");
+    jclass cls = env->FindClass("io/github/make_the_snow_fall/snowvault/vc/NtfsNative");
     h->nativeClass = (jclass) env->NewGlobalRef(cls);
     env->DeleteLocalRef(cls);
     h->preadId = env->GetStaticMethodID(h->nativeClass, "pread",
-            "(Lcom/simple/crypt/vc/NtfsIoDevice;JI[B)I");
+            "(Lio/github/make_the_snow_fall/snowvault/vc/NtfsIoDevice;JI[B)I");
     h->pwriteId = env->GetStaticMethodID(h->nativeClass, "pwrite",
-            "(Lcom/simple/crypt/vc/NtfsIoDevice;JI[B)I");
+            "(Lio/github/make_the_snow_fall/snowvault/vc/NtfsIoDevice;JI[B)I");
     h->size = sizeBytes;
 
     int err = 0;
@@ -396,7 +396,7 @@ Java_com_simple_crypt_vc_NtfsNative_mount(JNIEnv *env, jobject, jobject blockDev
  * mkntfs's failure with its reason in the log.
  */
 extern "C" JNIEXPORT jint JNICALL
-Java_com_simple_crypt_vc_NtfsNative_format(JNIEnv *env, jclass, jobject blockDevice,
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_format(JNIEnv *env, jclass, jobject blockDevice,
                                                 jlong sizeBytes, jint sectorSize, jlong partStart,
                                                 jstring label, jint clusterSize, jlongArray badRanges) {
     ntfs_log_set_handler(log_to_logcat);
@@ -407,13 +407,13 @@ Java_com_simple_crypt_vc_NtfsNative_format(JNIEnv *env, jclass, jobject blockDev
     struct otg_ntfs h = {};
     env->GetJavaVM(&h.vm);
     h.blockDevice = env->NewGlobalRef(blockDevice);
-    jclass cls = env->FindClass("com/simple/crypt/vc/NtfsNative");
+    jclass cls = env->FindClass("io/github/make_the_snow_fall/snowvault/vc/NtfsNative");
     h.nativeClass = (jclass) env->NewGlobalRef(cls);
     env->DeleteLocalRef(cls);
     h.preadId = env->GetStaticMethodID(h.nativeClass, "pread",
-            "(Lcom/simple/crypt/vc/NtfsIoDevice;JI[B)I");
+            "(Lio/github/make_the_snow_fall/snowvault/vc/NtfsIoDevice;JI[B)I");
     h.pwriteId = env->GetStaticMethodID(h.nativeClass, "pwrite",
-            "(Lcom/simple/crypt/vc/NtfsIoDevice;JI[B)I");
+            "(Lio/github/make_the_snow_fall/snowvault/vc/NtfsIoDevice;JI[B)I");
     h.size = sizeBytes;
     const char *name = label ? env->GetStringUTFChars(label, nullptr) : nullptr;
     // Byte ranges (start, length, ...) mkntfs keeps every structure off: BitLocker's metadata.
@@ -429,7 +429,7 @@ Java_com_simple_crypt_vc_NtfsNative_format(JNIEnv *env, jclass, jobject blockDev
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_simple_crypt_vc_NtfsNative_unmount(JNIEnv *env, jclass, jlong hp) {
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_unmount(JNIEnv *env, jclass, jlong hp) {
     struct otg_ntfs *h = H(hp);
     if (!h) return 0;
     int rc = 0;
@@ -441,31 +441,31 @@ Java_com_simple_crypt_vc_NtfsNative_unmount(JNIEnv *env, jclass, jlong hp) {
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_simple_crypt_vc_NtfsNative_lastErrno(JNIEnv *, jclass) {
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_lastErrno(JNIEnv *, jclass) {
     return g_lastErrno;
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_simple_crypt_vc_NtfsNative_readOnlyReason(JNIEnv *, jclass, jlong hp) {
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_readOnlyReason(JNIEnv *, jclass, jlong hp) {
     struct otg_ntfs *h = H(hp);
     if (!NVolReadOnly(h->vol)) return RO_NONE;
     return h->roReason ? h->roReason : RO_REQUESTED;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_simple_crypt_vc_NtfsNative_volumeLabel(JNIEnv *env, jclass, jlong hp) {
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_volumeLabel(JNIEnv *env, jclass, jlong hp) {
     struct otg_ntfs *h = H(hp);
     return env->NewStringUTF(h->vol->vol_name ? h->vol->vol_name : "");
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_simple_crypt_vc_NtfsNative_capacity(JNIEnv *, jclass, jlong hp) {
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_capacity(JNIEnv *, jclass, jlong hp) {
     struct otg_ntfs *h = H(hp);
     return (jlong) h->vol->nr_clusters * h->vol->cluster_size;
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_simple_crypt_vc_NtfsNative_freeSpace(JNIEnv *, jclass, jlong hp) {
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_freeSpace(JNIEnv *, jclass, jlong hp) {
     struct otg_ntfs *h = H(hp);
     /* Kept current by the cluster allocator after the scan at mount. */
     s64 freeClusters = h->vol->free_clusters;
@@ -473,12 +473,12 @@ Java_com_simple_crypt_vc_NtfsNative_freeSpace(JNIEnv *, jclass, jlong hp) {
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_simple_crypt_vc_NtfsNative_clusterSize(JNIEnv *, jclass, jlong hp) {
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_clusterSize(JNIEnv *, jclass, jlong hp) {
     return (jint) H(hp)->vol->cluster_size;
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_simple_crypt_vc_NtfsNative_sectorSize(JNIEnv *, jclass, jlong hp) {
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_sectorSize(JNIEnv *, jclass, jlong hp) {
     return (jint) H(hp)->vol->sector_size;
 }
 
@@ -487,7 +487,7 @@ Java_com_simple_crypt_vc_NtfsNative_sectorSize(JNIEnv *, jclass, jlong hp) {
 /* ------------------------------------------------------------------------ */
 
 extern "C" JNIEXPORT jobject JNICALL
-Java_com_simple_crypt_vc_NtfsNative_root(JNIEnv *env, jclass, jlong hp) {
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_root(JNIEnv *env, jclass, jlong hp) {
     struct otg_ntfs *h = H(hp);
     ntfs_inode *ni = ntfs_inode_open(h->vol, FILE_root);
     if (!ni) { fail(errno); return nullptr; }
@@ -497,7 +497,7 @@ Java_com_simple_crypt_vc_NtfsNative_root(JNIEnv *env, jclass, jlong hp) {
 }
 
 extern "C" JNIEXPORT jobject JNICALL
-Java_com_simple_crypt_vc_NtfsNative_stat(JNIEnv *env, jclass, jlong hp, jlong mref,
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_stat(JNIEnv *env, jclass, jlong hp, jlong mref,
                                               jstring jname) {
     struct otg_ntfs *h = H(hp);
     ntfs_inode *ni = openRef(h, mref);
@@ -531,7 +531,7 @@ static int collect(void *dirent, const ntfschar *name, const int name_len,
 }
 
 extern "C" JNIEXPORT jobjectArray JNICALL
-Java_com_simple_crypt_vc_NtfsNative_readDir(JNIEnv *env, jclass, jlong hp, jlong mref) {
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_readDir(JNIEnv *env, jclass, jlong hp, jlong mref) {
     struct otg_ntfs *h = H(hp);
     ntfs_inode *dir = openRef(h, mref);
     if (!dir) { fail(errno); return nullptr; }
@@ -549,7 +549,7 @@ Java_com_simple_crypt_vc_NtfsNative_readDir(JNIEnv *env, jclass, jlong hp, jlong
      * index entry: ntfs-3g documents the copy in the index as unreliable, since
      * Windows does not always update it.
      */
-    jclass cls = env->FindClass("com/simple/crypt/vc/NtfsNode");
+    jclass cls = env->FindClass("io/github/make_the_snow_fall/snowvault/vc/NtfsNode");
     jobjectArray arr = env->NewObjectArray((jsize) entries.size(), cls, nullptr);
     env->DeleteLocalRef(cls);
     for (size_t i = 0; i < entries.size(); i++) {
@@ -571,7 +571,7 @@ Java_com_simple_crypt_vc_NtfsNative_readDir(JNIEnv *env, jclass, jlong hp, jlong
 }
 
 extern "C" JNIEXPORT jobject JNICALL
-Java_com_simple_crypt_vc_NtfsNative_lookup(JNIEnv *env, jclass, jlong hp, jlong dirRef,
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_lookup(JNIEnv *env, jclass, jlong hp, jlong dirRef,
                                                 jstring jname) {
     struct otg_ntfs *h = H(hp);
     ntfs_inode *dir = openRef(h, dirRef);
@@ -602,7 +602,7 @@ Java_com_simple_crypt_vc_NtfsNative_lookup(JNIEnv *env, jclass, jlong hp, jlong 
 /* ------------------------------------------------------------------------ */
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_simple_crypt_vc_NtfsNative_readFile(JNIEnv *env, jclass, jlong hp, jlong mref,
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_readFile(JNIEnv *env, jclass, jlong hp, jlong mref,
                                                   jlong offset, jint size, jbyteArray buffer,
                                                   jint bufferOffset) {
     struct otg_ntfs *h = H(hp);
@@ -651,7 +651,7 @@ static bool refuseDataWrite(ntfs_attr *na) {
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_simple_crypt_vc_NtfsNative_writeFile(JNIEnv *env, jclass, jlong hp, jlong mref,
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_writeFile(JNIEnv *env, jclass, jlong hp, jlong mref,
                                                    jlong offset, jint size, jbyteArray buffer,
                                                    jint bufferOffset) {
     struct otg_ntfs *h = H(hp);
@@ -688,7 +688,7 @@ Java_com_simple_crypt_vc_NtfsNative_writeFile(JNIEnv *env, jclass, jlong hp, jlo
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_simple_crypt_vc_NtfsNative_setLength(JNIEnv *, jclass, jlong hp, jlong mref,
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_setLength(JNIEnv *, jclass, jlong hp, jlong mref,
                                                    jlong length) {
     struct otg_ntfs *h = H(hp);
     if (length < 0) return fail(EINVAL);
@@ -716,7 +716,7 @@ Java_com_simple_crypt_vc_NtfsNative_setLength(JNIEnv *, jclass, jlong hp, jlong 
 /* ------------------------------------------------------------------------ */
 
 extern "C" JNIEXPORT jobject JNICALL
-Java_com_simple_crypt_vc_NtfsNative_create(JNIEnv *env, jclass, jlong hp, jlong dirRef,
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_create(JNIEnv *env, jclass, jlong hp, jlong dirRef,
                                                 jstring jname, jboolean directory) {
     struct otg_ntfs *h = H(hp);
     ntfschar *uname = nullptr;
@@ -795,7 +795,7 @@ static int unlinkName(JNIEnv *env, struct otg_ntfs *h, jlong dirRef, jlong mref,
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_simple_crypt_vc_NtfsNative_delete(JNIEnv *env, jclass, jlong hp, jlong dirRef,
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_delete(JNIEnv *env, jclass, jlong hp, jlong dirRef,
                                                 jlong mref, jstring jname) {
     int rc = unlinkName(env, H(hp), dirRef, mref, jname);
     return rc ? fail(-rc) : 0;
@@ -840,7 +840,7 @@ static int linkName(JNIEnv *env, struct otg_ntfs *h, jlong mref, jlong dirRef, j
  * the new name would otherwise collide with the old one.
  */
 extern "C" JNIEXPORT jint JNICALL
-Java_com_simple_crypt_vc_NtfsNative_rename(JNIEnv *env, jclass, jlong hp, jlong mref,
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_rename(JNIEnv *env, jclass, jlong hp, jlong mref,
                                                 jlong oldDirRef, jstring oldName,
                                                 jlong newDirRef, jstring newName,
                                                 jboolean caseOnly) {
@@ -863,7 +863,7 @@ Java_com_simple_crypt_vc_NtfsNative_rename(JNIEnv *env, jclass, jlong hp, jlong 
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_simple_crypt_vc_NtfsNative_sync(JNIEnv *, jclass, jlong hp) {
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_sync(JNIEnv *, jclass, jlong hp) {
     struct otg_ntfs *h = H(hp);
     /* Inodes are written back as each call closes them; this only covers
      * anything ntfs-3g holds open on its own (the MFT and bitmap attributes). */
@@ -873,7 +873,7 @@ Java_com_simple_crypt_vc_NtfsNative_sync(JNIEnv *, jclass, jlong hp) {
 /* The volume cluster bitmap ($Bitmap), one bit per cluster, set when in use.
  * Used by the debug volume dump to copy only allocated clusters. */
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_simple_crypt_vc_NtfsNative_clusterBitmap(JNIEnv *env, jclass, jlong hp) {
+Java_io_github_make_1the_1snow_1fall_snowvault_vc_NtfsNative_clusterBitmap(JNIEnv *env, jclass, jlong hp) {
     struct otg_ntfs *h = H(hp);
     s64 len = (h->vol->nr_clusters + 7) / 8;
     jbyteArray arr = env->NewByteArray((jsize) len);

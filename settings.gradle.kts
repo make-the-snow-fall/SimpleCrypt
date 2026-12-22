@@ -19,6 +19,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Vera"
+rootProject.name = "SnowVault"
 include(":app")
  

@@ -4,7 +4,7 @@
 
 应用内通过 vendored 的 libntfs-3g 处理 NTFS 文件系统。原生驱动通过自定义块设备回调读写 VeraCrypt 解密后的数据区，因此不需要 Android 内核挂载，也不需要 Root。启用 Root 挂载时，应用仍可改用设备内核的 NTFS 驱动。
 
-该用户态块设备方案参考了 Android 开源应用 [OTG Master](https://github.com/moylali/OTGMaster)。本项目对其 NTFS JNI 桥接做了适配，使其使用 SimpleCrypt 的 VeraCrypt 会话和解密块设备。
+该用户态块设备方案参考了 Android 开源应用 [OTG Master](https://github.com/moylali/OTGMaster)。本项目对其 NTFS JNI 桥接做了适配，使其使用 SnowVault 的 VeraCrypt 会话和解密块设备。
 
 ## 源码与许可
 

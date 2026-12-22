@@ -1,10 +1,10 @@
-# SimpleCrypt for Android
+# SnowVault for Android
 
 [简体中文](docs/README.zh-CN.md)
 
 > **Early-stage software — not recommended for production use.** This project is under active early development and has not been hardened or broadly validated. Use test volumes, keep independent backups, and do not rely on it as the sole way to access important data.
 
-SimpleCrypt is an independent Android app for creating and browsing VeraCrypt volumes. The UI uses Kotlin and Jetpack Compose. Encryption, volume-header processing, and key derivation use a native C++ library built from selected upstream VeraCrypt sources. This is not an official VeraCrypt release.
+SnowVault is an independent Android app for creating and browsing VeraCrypt volumes. The UI uses Kotlin and Jetpack Compose. Encryption, volume-header processing, and key derivation use a native C++ library built from selected upstream VeraCrypt sources. This is not an official VeraCrypt release.
 
 **AI-assisted development (AIGC).** This project uses generative AI to help write code and documentation. Changes are reviewed, and release builds are tested before publication.
 
@@ -42,7 +42,7 @@ flowchart TD
     DM --> SOURCE["loop device for container / block device for USB"]
     SOURCE --> KERNEL["Android kernel filesystem driver"]
     KERNEL --> NTFS["NTFS via ntfs3 / ntfs kernel driver (Root)"]
-    KERNEL --> MOUNT["/sdcard/SimpleCrypt/mounts"]
+    KERNEL --> MOUNT["/sdcard/SnowVault/mounts"]
 ~~~
 
 The regular path decrypts and reads volume data inside the app process. NTFS uses the bundled libntfs-3g library in the app process, so it does not need a kernel mount or Root. SAF-opened containers pass an authorized, seekable file descriptor to the native volume backend and are browsed in the app without an intermediate copy. While a user-space volume remains unlocked, the DocumentsProvider exposes its files to SAF-capable file browsers on demand; closing the volume removes the provider root. The Browser screen can open Android's system SAF tree picker at the active volume root. Whether a manufacturer's file manager lists third-party document providers depends on that system app. Root mode asks a superuser manager to configure a kernel dm-crypt mapping and mounts the decrypted filesystem through the Android kernel; Root mounts are not exposed by the provider.
@@ -73,7 +73,7 @@ Important limitations:
 ├── app/
 │   └── src/
 │       ├── main/
-│       │   ├── java/com/simple/crypt/
+│       │   ├── java/io/github/make_the_snow_fall/snowvault/
 │       │   │   ├── MainActivity.kt
 │       │   │   ├── ui/              # Compose screens, ViewModel, theme
 │       │   │   ├── vc/              # Native API, sessions, models, container store
@@ -137,7 +137,7 @@ Run JVM unit tests with:
 
 ## License and dependencies
 
-SimpleCrypt's own code is licensed under the [GNU General Public License v3.0](LICENSE). Third-party code retains its original license and notices.
+SnowVault's own code is licensed under the [GNU General Public License v3.0](LICENSE). Third-party code retains its original license and notices.
 
 | Component | Role | License and source |
 | --- | --- | --- |
@@ -155,4 +155,4 @@ The upstream VeraCrypt checkout is fetched by scripts/fetch_veracrypt.ps1 and ke
 
 ## Star History
 
-[![SimpleCrypt Star History](https://api.star-history.com/svg?repos=make-the-snow-fall/SimpleCrypt&type=date)](https://www.star-history.com/?repos=make-the-snow-fall%2FSimpleCrypt&type=date)
+[![SnowVault Star History](https://api.star-history.com/svg?repos=make-the-snow-fall/SnowVault&type=date)](https://www.star-history.com/?repos=make-the-snow-fall%2FSnowVault&type=date)
