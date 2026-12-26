@@ -2,6 +2,7 @@ package io.github.make_the_snow_fall.snowvault.vc
 
 import org.json.JSONObject
 import java.io.Closeable
+import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.CharBuffer
@@ -169,7 +170,7 @@ class VeraCryptSession private constructor(
             val want = minOf(DEFAULT_CHUNK.toLong(), size - offset).toInt()
             val chunk = read(remotePath, offset, want)
 
-            if (chunk.isEmpty()) break
+            if (chunk.isEmpty()) throw EOFException("File ended before the expected export size")
 
             output.write(chunk)
             offset += chunk.size

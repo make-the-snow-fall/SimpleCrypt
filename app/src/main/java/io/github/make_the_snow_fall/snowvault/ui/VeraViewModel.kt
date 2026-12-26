@@ -34,7 +34,9 @@ import io.github.make_the_snow_fall.snowvault.vc.VeraCryptNative
 import io.github.make_the_snow_fall.snowvault.vc.VeraCryptSession
 import io.github.make_the_snow_fall.snowvault.vc.VolumeCreation
 import io.github.make_the_snow_fall.snowvault.vc.VolumeInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +45,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.EOFException
 import java.io.File
 import java.util.Locale
 
@@ -79,7 +82,9 @@ data class RootMountInfo(
     val sourcePath: String = "",
     val filesystemType: String = "",
     val usbInterface: String? = null,
-    val label: String = ""
+    val label: String = "",
+    val mountReleased: Boolean = false,
+    val mappingReleased: Boolean = false
 )
 
 data class UiState(
@@ -496,50 +501,72 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
      * from under a file manager that is still copying.
      */
     fun unmountRoot(info: RootMountInfo) {
+        if (_state.value.busy) return
         viewModelScope.launch {
-            _state.update { it.copy(busy = true, busyLabel = localized(R.string.busy_unmounting)) }
-
+            setBusy(true, localized(R.string.busy_unmounting))
             try {
-                withContext(Dispatchers.IO) {
-                    VeraCryptNative.nativeRootUnmount(
-                        info.loopDevice,
-                        info.dmName,
-                        info.mountPoint
-                    )
-
-                    // Handing the interface back to usbfs is what lets the app
-                    // claim the stick through UsbDeviceConnection again.
-                    info.usbInterface?.let { usbInterface ->
-                        VeraCryptNative.nativeUnbindUsbStorage(usbInterface)
-                    }
-                }
-
-                _state.update { state ->
-                    val remaining = state.rootMounts.filter { it.dmName != info.dmName }
-
-                    state.copy(
-                        rootMounts = remaining,
-                        // Browsing a mount that has just gone away would show an
-                        // empty folder, so fall back to another one or leave the
-                        // root browsing mode entirely.
-                        activeRootMount =
-                            if (state.activeRootMount?.dmName == info.dmName)
-                                remaining.lastOrNull()
-                            else
-                                state.activeRootMount,
-                        rootBrowsing = remaining.isNotEmpty(),
-                        browser =
-                            if (state.activeRootMount?.dmName == info.dmName) null
-                            else state.browser
-                    )
-                }
-
+                releaseRootMount(info.dmName)
                 setMessage(localized(R.string.unmounted))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 setMessage(describe(e))
             } finally {
-                _state.update { it.copy(busy = false, busyLabel = "") }
+                setBusy(false)
             }
+        }
+    }
+
+    private suspend fun releaseRootMount(dmName: String) = withContext(NonCancellable) {
+        val info = _state.value.rootMounts.firstOrNull { it.dmName == dmName }
+            ?: return@withContext
+
+        if (!info.mountReleased) {
+            withContext(Dispatchers.IO) {
+                VeraCryptNative.nativeRootUnmount("", "", info.mountPoint)
+            }
+            _state.update { state ->
+                val wasBrowsing = state.activeRootMount?.dmName == dmName
+                state.copy(
+                    rootMounts = state.rootMounts.map {
+                        if (it.dmName == dmName) it.copy(mountReleased = true) else it
+                    },
+                    activeRootMount = if (wasBrowsing) null else state.activeRootMount,
+                    rootBrowsing = state.rootBrowsing && !wasBrowsing,
+                    browser = if (wasBrowsing) null else state.browser
+                )
+            }
+        }
+
+        if (!info.mappingReleased) {
+            withContext(Dispatchers.IO) {
+                VeraCryptNative.nativeRootUnmount("", info.dmName, "")
+            }
+            _state.update { state ->
+                state.copy(rootMounts = state.rootMounts.map {
+                    if (it.dmName == dmName) it.copy(mappingReleased = true) else it
+                })
+            }
+        }
+
+        if (info.loopDevice.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                VeraCryptNative.nativeRootUnmount(info.loopDevice, "", "")
+            }
+            _state.update { state ->
+                state.copy(rootMounts = state.rootMounts.map {
+                    if (it.dmName == dmName) it.copy(loopDevice = "") else it
+                })
+            }
+        }
+
+        info.usbInterface?.let { usbInterface ->
+            withContext(Dispatchers.IO) {
+                VeraCryptNative.nativeUnbindUsbStorage(usbInterface)
+            }
+        }
+        _state.update { state ->
+            state.copy(rootMounts = state.rootMounts.filterNot { it.dmName == dmName })
         }
     }
 
@@ -952,43 +979,30 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             setBusy(true, localized(R.string.busy_opening_usb))
+            var usbOwnedBySession = false
             try {
-                val opened = withContext(Dispatchers.IO) {
-                    val blockDevice = try {
-                        if (partition == null) {
-                            UsbBlockDevice(pending.storage)
-                        } else {
-                            UsbBlockDevice(pending.storage, partition.startLba, partition.sectorCount)
-                        }
-                    } catch (e: Exception) {
-                        runCatching { pending.storage.close() }
-                        throw e
+                openUserSpaceVolume(
+                    readOnly,
+                    label = { pending.device.productName ?: pending.device.deviceName }
+                ) {
+                    val blockDevice = if (partition == null) {
+                        UsbBlockDevice(pending.storage)
+                    } else {
+                        UsbBlockDevice(pending.storage, partition.startLba, partition.sectorCount)
                     }
-
-                    VeraCryptSession.openUsb(
-                        blockDevice,
-                        password,
-                        pim,
-                        useBackupHeader,
-                        readOnly
-                    )
+                    VeraCryptSession.openUsb(blockDevice, password, pim, useBackupHeader, readOnly)
+                        .also { usbOwnedBySession = true }
                 }
-
-                closeSessionQuietly()
-                session = opened
-
-                val browser = withContext(Dispatchers.IO) {
-                    val fsInfo = opened.mount()
-                    mountedFsInfo = fsInfo
-                    buildBrowserState(opened, "/", fsInfo)
-                }
-
-                val volumeLabel = pending.device.productName ?: pending.device.deviceName
-                ActiveVolumeRegistry.publish(getApplication(), opened, volumeLabel, readOnly || browser.fsInfo.readOnly)
-                _state.update { it.copy(browser = browser) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 setMessage(describe(e))
             } finally {
+                if (!usbOwnedBySession) {
+                    withContext(Dispatchers.IO + NonCancellable) {
+                        runCatching { pending.storage.close() }
+                    }
+                }
                 password.fill('\u0000')
                 setBusy(false)
             }
@@ -1116,29 +1130,9 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
 
-                val opened = withContext(Dispatchers.IO) {
-                    VeraCryptSession.open(
-                        path = file.absolutePath,
-                        password = password,
-                        pim = pim,
-                        useBackupHeader = useBackupHeader,
-                        readOnly = readOnly
-                    )
+                openUserSpaceVolume(readOnly, label = { file.name }) {
+                    VeraCryptSession.open(file.absolutePath, password, pim, useBackupHeader = useBackupHeader, readOnly = readOnly)
                 }
-
-                closeSessionQuietly()
-                session = opened
-
-                val browser = withContext(Dispatchers.IO) {
-                    // Mount once per session: the native filesystem keeps a
-                    // write-back FAT cache that must survive navigation.
-                    val fsInfo = opened.mount()
-                    mountedFsInfo = fsInfo
-                    buildBrowserState(opened, "/", fsInfo)
-                }
-
-                ActiveVolumeRegistry.publish(getApplication(), opened, file.name, readOnly || browser.fsInfo.readOnly)
-                _state.update { it.copy(browser = browser) }
             } catch (e: Exception) {
                 setMessage(describe(e))
             } finally {
@@ -1153,10 +1147,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             setBusy(true, localized(R.string.busy_opening_saf_container))
             try {
-                val label = withContext(Dispatchers.IO) {
-                    queryDisplayName(uri) ?: "SAF volume"
-                }
-                val opened = withContext(Dispatchers.IO) {
+                openUserSpaceVolume(readOnly, label = { queryDisplayName(uri) ?: "SAF volume" }) {
                     val resolver = getApplication<Application>().contentResolver
                     val mode = if (readOnly) "r" else "rw"
                     val descriptor = resolver.openFileDescriptor(uri, mode)
@@ -1175,24 +1166,6 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }
-
-                closeSessionQuietly()
-                session = opened
-
-                val browser = withContext(Dispatchers.IO) {
-                    val fsInfo = opened.mount()
-                    mountedFsInfo = fsInfo
-                    buildBrowserState(opened, "/", fsInfo)
-                }
-
-                ActiveVolumeRegistry.publish(getApplication(), opened, label, readOnly || browser.fsInfo.readOnly)
-                _state.update {
-                    it.copy(
-                        browser = browser,
-                        rootBrowsing = false,
-                        activeRootMount = null
-                    )
-                }
             } catch (e: Exception) {
                 setMessage(describe(e))
             } finally {
@@ -1202,31 +1175,58 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private suspend fun openUserSpaceVolume(
+        readOnly: Boolean,
+        label: () -> String,
+        open: () -> VeraCryptSession
+    ) {
+        var candidate: VeraCryptSession? = null
+        try {
+            val browser = withContext(Dispatchers.IO) {
+                val opened = open()
+                candidate = opened
+                buildBrowserState(opened, "/", opened.mount())
+            }
+            val volumeLabel = withContext(Dispatchers.IO) { label() }
+            closeSessionQuietly()
+
+            val opened = checkNotNull(candidate)
+            ActiveVolumeRegistry.publish(
+                getApplication(), opened, volumeLabel, readOnly || browser.fsInfo.readOnly
+            )
+            session = opened
+            mountedFsInfo = browser.fsInfo
+            candidate = null
+            _state.update { it.copy(browser = browser, rootBrowsing = false, activeRootMount = null) }
+        } finally {
+            candidate?.let { opened ->
+                withContext(Dispatchers.IO + NonCancellable) {
+                    runCatching { opened.close() }
+                }
+            }
+        }
+    }
+
     fun activeDocumentsTreeUri(): Uri? = ActiveVolumeRegistry.activeTreeUri()
 
     fun closeSession() {
+        if (_state.value.busy) return
         viewModelScope.launch {
-            closeSessionQuietly()
-
-            // Every root mount lives in the kernel, so leaving them behind would
-            // keep the dm and loop devices allocated.
-            if (_state.value.rootMounts.isNotEmpty()) {
-                try {
-                    withContext(Dispatchers.IO) {
-                        VeraCryptNative.nativeCleanupStaleRootMounts()
-                    }
-                } catch (_: Exception) {
-                    // Nothing useful can be done while tearing down.
+            setBusy(true, localized(R.string.busy_unmounting))
+            try {
+                closeSessionQuietly()
+                if (!_state.value.rootBrowsing) {
+                    _state.update { it.copy(browser = null) }
                 }
-            }
-
-            _state.update {
-                it.copy(
-                    browser = null,
-                    rootBrowsing = false,
-                    rootMounts = emptyList(),
-                    activeRootMount = null
-                )
+                for (mount in _state.value.rootMounts) {
+                    releaseRootMount(mount.dmName)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                setMessage(describe(e))
+            } finally {
+                setBusy(false)
             }
         }
     }
@@ -1235,7 +1235,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
         val current = session ?: return
         session = null
         mountedFsInfo = null
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO + NonCancellable) {
             try {
                 if (ActiveVolumeRegistry.retire(current)) current.close()
             } catch (_: Exception) {
@@ -1395,8 +1395,10 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                     withContext(Dispatchers.IO) {
                         val resolver = getApplication<Application>().contentResolver
 
-                        resolver.openOutputStream(uri)?.use { output ->
-                            source.inputStream().use { input -> input.copyTo(output) }
+                        val expectedSize = source.length()
+                        resolver.openOutputStream(uri, "wt")?.use { output ->
+                            val copied = source.inputStream().use { input -> input.copyTo(output) }
+                            if (copied != expectedSize) throw EOFException()
                         } ?: throw IllegalStateException(localized(R.string.error_open_target_file))
                     }
 
@@ -1418,7 +1420,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
             setBusy(true, localized(R.string.busy_exporting_file))
             try {
                 withContext(Dispatchers.IO) {
-                    resolver.openOutputStream(uri).use { output ->
+                    resolver.openOutputStream(uri, "wt").use { output ->
                         requireNotNull(output) { localized(R.string.error_write_selected_location) }
                         current.exportStream(joinPath(base, entry.name), output)
                     }
@@ -1459,12 +1461,20 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
                 val target = withContext(Dispatchers.IO) {
                     val dir = File(context.cacheDir, EXPORT_DIR).apply { mkdirs() }
                     val file = File(dir, safeFileName(entry.name))
-
-                    file.outputStream().use { output ->
-                        current.exportStream(joinPath(base, entry.name), output)
+                    val temporary = File.createTempFile("export-", ".tmp", dir)
+                    try {
+                        temporary.outputStream().use { output ->
+                            current.exportStream(joinPath(base, entry.name), output)
+                        }
+                        java.nio.file.Files.move(
+                            temporary.toPath(), file.toPath(),
+                            java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                        )
+                        file
+                    } finally {
+                        temporary.delete()
                     }
-
-                    file
                 }
 
                 val uri = FileProvider.getUriForFile(
@@ -1614,6 +1624,7 @@ class VeraViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun describe(e: Throwable): String = when (e) {
+        is EOFException -> localized(R.string.error_incomplete_export)
         is VcException -> when (e.code) {
             VcException.NTFS_DRIVER_UNAVAILABLE -> localized(R.string.ntfs_driver_unavailable)
             VcException.WRONG_PASSWORD -> localized(R.string.error_wrong_password)

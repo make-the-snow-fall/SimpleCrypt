@@ -756,19 +756,16 @@ namespace vcandroid
 		if (!info.mounted)
 			return;
 
-		// Each step is attempted even when the previous one failed: a stuck
-		// mount must not keep the loop device allocated. The umount has to run in
-		// init's namespace too, since that is where the mount was made.
 		const std::string nsenter = "nsenter -t 1 -m -- ";
 
 		if (!info.mountPoint.empty ())
-			RunAsRoot (nsenter + "umount \"" + info.mountPoint + "\"");
+			RunAsRootOrThrow (nsenter + "umount " + ShellArgument (info.mountPoint));
 
 		if (!info.dmName.empty ())
-			RunAsRoot ("dmctl delete " + info.dmName);
+			RunAsRootOrThrow ("dmctl delete " + ShellArgument (info.dmName));
 
 		if (!info.loopDevice.empty ())
-			RunAsRoot ("losetup -d " + info.loopDevice);
+			RunAsRootOrThrow ("losetup -d " + ShellArgument (info.loopDevice));
 	}
 
 	// --- USB sticks ------------------------------------------------------------
@@ -809,11 +806,13 @@ namespace vcandroid
 
 	void UnbindUsbStorage (const std::string &usbInterface)
 	{
+		const std::string driver = "/sys/bus/usb/drivers/usb-storage/";
 		if (!IsRootAvailable ())
-			return;
+			throw fat::Error ("root access is no longer available");
 
-		RunAsRoot ("echo " + usbInterface
-			+ " > /sys/bus/usb/drivers/usb-storage/unbind");
+		const std::string boundInterface = ShellArgument (driver + usbInterface);
+		RunAsRootOrThrow ("test ! -e " + boundInterface + " || echo "
+			+ ShellArgument (usbInterface) + " > " + driver + "unbind");
 
 		// Handing the interface back to usbfs is what lets the app claim the
 		// stick again through UsbDeviceConnection.

@@ -98,7 +98,10 @@ extern "C"
 			if (!session->fs && !session->exfatFs)
 			{
 				if (!session->device)
+				{
 					ThrowVcException (env, kErrorGeneric, "the volume data area is not available");
+					return nullptr;
+				}
 
 				// The OEM name in the boot sector decides which implementation
 				// applies; both share the 0x55AA boot signature.
@@ -114,14 +117,15 @@ extern "C"
 
 				if (memcmp (boot + 3, "EXFAT   ", 8) == 0)
 				{
-					session->exfatFs = std::shared_ptr <fat::ExFatFs> (
-						new fat::ExFatFs (session->device));
-					session->exfatFs->Mount ();
+					auto fs = std::make_shared <fat::ExFatFs> (session->device);
+					fs->Mount ();
+					session->exfatFs = fs;
 				}
 				else
 				{
-					session->fs = std::shared_ptr <fat::FatFs> (new fat::FatFs (session->device));
-					session->fs->Mount ();
+					auto fs = std::make_shared <fat::FatFs> (session->device);
+					fs->Mount ();
+					session->fs = fs;
 				}
 			}
 

@@ -7,7 +7,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.heightIn
 import android.hardware.usb.UsbDevice
@@ -27,23 +26,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.DriveFileRenameOutline
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -86,10 +76,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.make_the_snow_fall.snowvault.AppLanguageManager
 import io.github.make_the_snow_fall.snowvault.R
+import io.github.make_the_snow_fall.snowvault.ui.theme.VeraTheme
 import io.github.make_the_snow_fall.snowvault.usb.PartitionInfo
 import io.github.make_the_snow_fall.snowvault.usb.PartitionTable
 import io.github.make_the_snow_fall.snowvault.vc.CreateProgress
@@ -201,12 +193,12 @@ private fun HomeScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(stringResource(selectedPage.titleRes)) },
+            title = { Text(stringResource(selectedPage.titleRes), style = MaterialTheme.typography.headlineSmall) },
             windowInsets = WindowInsets(0, 0, 0, 0),
             actions = {
                 if (selectedPage == HomeDestination.CONTAINERS) {
                     IconButton(onClick = viewModel::refresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh_containers))
+                        Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.refresh_containers))
                     }
                 }
             }
@@ -231,6 +223,7 @@ private fun HomeScreen(
             }
         }
 
+        HorizontalDivider()
         NavigationBar(
             containerColor = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp
@@ -246,6 +239,13 @@ private fun HomeScreen(
                     onClick = { onPageSelected(destination) },
                     icon = { Icon(icon, contentDescription = null) },
                     label = { ActionLabel(destination.titleRes) },
+                    colors = NavigationBarItemDefaults.colors(
+                        indicatorColor = MaterialTheme.colorScheme.surface,
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
                     alwaysShowLabel = true
                 )
             }
@@ -325,105 +325,120 @@ private fun HomeScreen(
 }
 
 @Composable
+private fun SectionTitle(id: Int) {
+    Text(
+        stringResource(id),
+        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary
+    )
+}
+
+@Composable
 private fun SettingsPage(state: UiState, viewModel: VeraViewModel, onNotices: () -> Unit) {
+    var advanced by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
-        item { SettingsLinks(onNotices) }
+        item { SectionTitle(R.string.system_files) }
+        item { SystemFilesSettings() }
+        item { HorizontalDivider() }
+        item { LanguagePreferenceCard() }
+        item { HorizontalDivider() }
+        item { SectionTitle(R.string.storage_group) }
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.kernel_version, state.version.ifEmpty { stringResource(R.string.unknown) }),
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
+            SettingSwitchRow(
+                title = stringResource(R.string.readonly_title),
+                summary = stringResource(R.string.readonly_summary),
+                checked = state.readOnly,
+                enabled = !state.busy,
+                onCheckedChange = viewModel::setReadOnly
+            )
+            SettingSwitchRow(
+                title = stringResource(R.string.root_mount_title),
+                summary = if (state.rootAvailable) {
+                    stringResource(R.string.root_mount_available_summary)
+                } else {
+                    stringResource(R.string.root_mount_unavailable_summary)
+                },
+                checked = state.rootMount && state.rootAvailable,
+                enabled = !state.busy && state.rootAvailable,
+                onCheckedChange = viewModel::setRootMount
+            )
+        }
+        item { MountedVolumesCard(state, viewModel) }
+        item { HorizontalDivider() }
+        item {
+            SettingsAction(
+                if (advanced) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                R.string.advanced_group
+            ) { advanced = !advanced }
+        }
+        if (advanced) {
+            item {
+                SettingSwitchRow(
+                    title = stringResource(R.string.parallel_kdf_title),
+                    summary = stringResource(R.string.parallel_kdf_summary),
+                    checked = state.parallelKdf,
+                    enabled = !state.busy,
+                    onCheckedChange = viewModel::setParallelKdf
+                )
+                SettingSwitchRow(
+                    title = stringResource(R.string.sha512_hardware_title),
+                    summary = stringResource(R.string.sha512_hardware_summary),
+                    checked = state.sha512Hardware,
+                    enabled = !state.busy,
+                    onCheckedChange = viewModel::setSha512Hardware
+                )
+            }
+            item {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = stringResource(R.string.kernel_version, state.version.ifEmpty { stringResource(R.string.unknown) }),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.height(8.dp))
 
-                    state.acceleration?.let { acceleration ->
-                        Text(
-                            text = stringResource(
-                                R.string.hardware_acceleration,
-                                onOff(acceleration.aes),
-                                onOff(acceleration.sha256),
-                                onOff(acceleration.sha512)
-                            ),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        if (acceleration.sha512SelfTestFailed) {
-                            Text(
-                                text = stringResource(R.string.sha512_hardware_self_test_failed),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
+                state.acceleration?.let { acceleration ->
                     Text(
-                        text = state.selfTestResult ?: stringResource(R.string.self_test_not_run),
+                        text = stringResource(
+                            R.string.hardware_acceleration,
+                            onOff(acceleration.aes),
+                            onOff(acceleration.sha256),
+                            onOff(acceleration.sha512)
+                        ),
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    OutlinedButton(
-                        onClick = viewModel::runSelfTest,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        enabled = !state.busy
-                    ) {
-                        Icon(Icons.Default.Verified, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        ActionLabel(R.string.run_crypto_self_test)
+                    if (acceleration.sha512SelfTestFailed) {
+                        Text(
+                            text = stringResource(R.string.sha512_hardware_self_test_failed),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
                     }
                 }
-            }
-        }
 
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(stringResource(R.string.crypto_mount_settings), style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    SettingSwitchRow(
-                        title = stringResource(R.string.parallel_kdf_title),
-                        summary = stringResource(R.string.parallel_kdf_summary),
-                        checked = state.parallelKdf,
-                        enabled = !state.busy,
-                        onCheckedChange = viewModel::setParallelKdf
-                    )
-                    SettingSwitchRow(
-                        title = stringResource(R.string.sha512_hardware_title),
-                        summary = stringResource(R.string.sha512_hardware_summary),
-                        checked = state.sha512Hardware,
-                        enabled = !state.busy,
-                        onCheckedChange = viewModel::setSha512Hardware
-                    )
-                    SettingSwitchRow(
-                        title = stringResource(R.string.readonly_title),
-                        summary = stringResource(R.string.readonly_summary),
-                        checked = state.readOnly,
-                        enabled = !state.busy,
-                        onCheckedChange = viewModel::setReadOnly
-                    )
-                    SettingSwitchRow(
-                        title = stringResource(R.string.root_mount_title),
-                        summary = if (state.rootAvailable) {
-                            stringResource(R.string.root_mount_available_summary)
-                        } else {
-                            stringResource(R.string.root_mount_unavailable_summary)
-                        },
-                        checked = state.rootMount && state.rootAvailable,
-                        enabled = !state.busy && state.rootAvailable,
-                        onCheckedChange = viewModel::setRootMount
-                    )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = state.selfTestResult ?: stringResource(R.string.self_test_not_run),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                OutlinedButton(
+                    shape = MaterialTheme.shapes.medium,
+                    onClick = viewModel::runSelfTest,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    enabled = !state.busy
+                ) {
+                    Icon(Icons.Outlined.Verified, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    ActionLabel(R.string.run_crypto_self_test)
                 }
             }
+            }
         }
-
-        item { LanguagePreferenceCard() }
-
-        item {
-            MountedVolumesCard(state = state, viewModel = viewModel)
-        }
+        item { HorizontalDivider() }
+        item { SettingsAction(Icons.Outlined.Info, R.string.declarations, onNotices) }
     }
 }
 
@@ -444,17 +459,30 @@ private fun LanguagePreferenceCard() {
     }
     val selectedLabel = options.first { it.first == selectedTag }.second
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            OptionDropdown(
-                label = stringResource(R.string.language_title),
-                options = options.map { it.second },
-                selected = selectedLabel,
-                onSelected = { label ->
-                    val languageTag = options.first { it.second == label }.first
-                    AppLanguageManager.setLanguage(context, languageTag)
-                }
-            )
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.fillMaxWidth().clickable { expanded = true }.heightIn(min = 60.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Outlined.Language, null, tint = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.language_title), Modifier.weight(1f))
+            Text(selectedLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Outlined.ExpandMore, null)
+        }
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { (tag, label) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    trailingIcon = { if (tag == selectedTag) Icon(Icons.Outlined.Check, null) },
+                    onClick = {
+                        expanded = false
+                        AppLanguageManager.setLanguage(context, tag)
+                    }
+                )
+            }
         }
     }
 }
@@ -468,16 +496,18 @@ private fun SettingSwitchRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth()
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(summary, style = MaterialTheme.typography.bodySmall)
+            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             enabled = enabled
         )
     }
@@ -485,7 +515,7 @@ private fun SettingSwitchRow(
 
 @Composable
 private fun MountedVolumesCard(state: UiState, viewModel: VeraViewModel) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Surface(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(stringResource(R.string.mount_status), style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(4.dp))
@@ -514,18 +544,81 @@ private fun MountedVolumesCard(state: UiState, viewModel: VeraViewModel) {
                             text = kind + " · " + info.label.ifEmpty { stringResource(R.string.unnamed) },
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        Text(info.mountPoint, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            if (info.mountReleased) stringResource(R.string.root_cleanup_pending)
+                            else info.mountPoint,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                     OutlinedButton(
+                    shape = MaterialTheme.shapes.medium,
                         onClick = { viewModel.unmountRoot(info) },
                         modifier = Modifier.width(116.dp).heightIn(min = 48.dp),
                         enabled = !state.busy
                     ) {
-                        ActionLabel(R.string.unmount)
+                        ActionLabel(if (info.mountReleased) R.string.retry_root_cleanup else R.string.unmount)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun EmptyLibrary(icon: ImageVector, title: Int, hint: Int) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(icon, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(hint), textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+}
+
+@Composable
+private fun ContainerActions(enabled: Boolean, onCreate: () -> Unit, onImport: () -> Unit, onOpenSaf: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(
+                onClick = onCreate, enabled = enabled,
+                modifier = Modifier.weight(1f).heightIn(min = 50.dp),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Icon(Icons.Outlined.Add, null)
+                Spacer(Modifier.width(8.dp))
+                ActionLabel(R.string.short_create)
+            }
+            FilledTonalButton(
+                onClick = onImport, enabled = enabled,
+                modifier = Modifier.weight(1f).heightIn(min = 50.dp),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Icon(Icons.Outlined.FileDownload, null)
+                Spacer(Modifier.width(8.dp))
+                ActionLabel(R.string.short_import)
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onOpenSaf)
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Icon(Icons.Outlined.FolderOpen, null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.open_container_from_saf), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.saf_container_help), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Outlined.ChevronRight, null)
+        }
+        HorizontalDivider()
     }
 }
 
@@ -541,37 +634,12 @@ private fun ContainersPage(
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = PaddingValues(vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onCreate, modifier = Modifier.weight(1f).heightIn(min = 48.dp), enabled = !state.busy) {
-                    Icon(Icons.Default.Lock, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    ActionLabel(R.string.new_container)
-                }
-                OutlinedButton(onClick = onImport, modifier = Modifier.weight(1f).heightIn(min = 48.dp), enabled = !state.busy) {
-                    Icon(Icons.Default.FileUpload, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    ActionLabel(R.string.import_container)
-                }
-            }
-        }
-
-        item {
-            OutlinedButton(onClick = onOpenSaf, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.busy) {
-                Icon(Icons.Default.Description, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                ActionLabel(R.string.open_container_from_saf)
-            }
-            Text(
-                text = stringResource(R.string.saf_container_help),
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-
+        item { ContainerActions(!state.busy, onCreate, onImport, onOpenSaf) }
         item {
             Text(
+                modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
                 text = stringResource(R.string.local_containers_count, state.containers.size),
                 style = MaterialTheme.typography.titleMedium
             )
@@ -581,14 +649,8 @@ private fun ContainersPage(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
             )
         }
-
         if (state.containers.isEmpty()) {
-            item {
-                Text(
-                    text = stringResource(R.string.no_containers),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
+            item { EmptyLibrary(Icons.Outlined.Lock, R.string.empty_title, R.string.no_containers) }
         } else {
             items(state.containers, key = { it.absolutePath }) { file ->
                 ContainerRow(
@@ -598,6 +660,7 @@ private fun ContainersPage(
                     enabled = !state.busy,
                     readOnly = state.readOnly
                 )
+                HorizontalDivider(Modifier.padding(start = 48.dp))
             }
         }
     }
@@ -615,48 +678,35 @@ private fun DiskMountPage(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(stringResource(R.string.usb_mount_title), style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = if (state.rootMount && state.rootAvailable) {
-                                stringResource(R.string.usb_root_mount_summary)
-                            } else {
-                                stringResource(R.string.usb_scan_summary)
-                            },
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    Button(onClick = onScan, enabled = !state.busy, modifier = Modifier.width(124.dp).heightIn(min = 48.dp)) {
-                        Icon(Icons.Default.Refresh, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        ActionLabel(R.string.scan)
-                    }
-                }
+            if (state.usbDevices.isEmpty()) {
+                EmptyLibrary(
+                    Icons.Outlined.Usb, R.string.usb_mount_title,
+                    if (state.rootMount && state.rootAvailable) R.string.usb_root_mount_summary else R.string.usb_scan_summary
+                )
+            } else {
+                Text(stringResource(R.string.usb_devices), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(if (state.rootMount && state.rootAvailable) R.string.usb_root_mount_summary else R.string.usb_scan_summary),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(
+                onClick = onScan, enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Icon(Icons.Outlined.Refresh, null)
+                Spacer(Modifier.width(8.dp))
+                ActionLabel(R.string.scan)
             }
         }
-
-        if (state.usbDevices.isEmpty()) {
-            item {
-                Text(
-                    text = stringResource(R.string.no_usb_devices),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        } else {
-            items(state.usbDevices, key = { it.deviceName }) { device ->
-                UsbDeviceRow(
-                    device = device,
-                    onOpen = { onOpenDevice(device) }
-                )
-            }
+        items(state.usbDevices, key = { it.deviceName }) { device ->
+            UsbDeviceRow(device) { onOpenDevice(device) }
+            HorizontalDivider()
         }
     }
 }
+
 @Composable
 private fun PartitionPickerDialog(
     deviceName: String,
@@ -706,6 +756,7 @@ private fun PartitionPickerDialog(
                 }
 
                 OutlinedButton(
+                    shape = MaterialTheme.shapes.medium,
                     onClick = { onSelect(null) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -720,12 +771,12 @@ private fun PartitionPickerDialog(
 
 @Composable
 private fun UsbDeviceRow(device: UsbDevice, onOpen: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+    Surface(modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Lock, contentDescription = null)
+            Icon(Icons.Outlined.Usb, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -756,25 +807,16 @@ private fun ContainerRow(file: File, viewModel: VeraViewModel, enabled: Boolean,
         ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri -> if (uri != null) viewModel.exportContainer(file, uri) }
 
-    Card(modifier = Modifier.fillMaxWidth().combinedClickable(
+    Surface(modifier = Modifier.fillMaxWidth().combinedClickable(
         enabled = enabled,
         onClick = onOpen,
         onLongClickLabel = stringResource(R.string.container_actions),
         onLongClick = { expanded = true }
     )) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Default.Lock, contentDescription = null)
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(file.name, style = MaterialTheme.typography.titleSmall)
-                Text(formatSize(file.length()), style = MaterialTheme.typography.bodySmall)
-            }
+        ContainerRowContent(name = file.name, size = file.length()) {
             Box {
                 IconButton(onClick = { expanded = true }, enabled = enabled) {
-                    Icon(Icons.Default.MoreVert, stringResource(R.string.container_actions))
+                    Icon(Icons.Outlined.MoreVert, stringResource(R.string.container_actions))
                 }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     listOf(R.string.rename, R.string.change_password, R.string.export_container, R.string.delete)
@@ -816,6 +858,22 @@ private fun ContainerRow(file: File, viewModel: VeraViewModel, enabled: Boolean,
             },
             dismissButton = { TextButton(onClick = dismiss) { ActionLabel(R.string.cancel) } }
         )
+    }
+}
+
+@Composable
+private fun ContainerRowContent(name: String, size: Long, actions: @Composable () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleSmall)
+            Text(formatSize(size), style = MaterialTheme.typography.bodySmall)
+        }
+        actions()
     }
 }
 
@@ -1056,9 +1114,9 @@ private fun PasswordField(
             IconButton(onClick = onToggleReveal) {
                 Icon(
                     imageVector = if (revealed) {
-                        Icons.Default.VisibilityOff
+                        Icons.Outlined.VisibilityOff
                     } else {
-                        Icons.Default.Visibility
+                        Icons.Outlined.Visibility
                     },
                     contentDescription = if (revealed) stringResource(R.string.hide_password) else stringResource(R.string.show_password)
                 )
@@ -1190,21 +1248,21 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
             windowInsets = WindowInsets(0, 0, 0, 0),
             navigationIcon = {
                 IconButton(onClick = viewModel::navigateUp) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.navigate_up))
+                    Icon(Icons.Outlined.ArrowBack, contentDescription = stringResource(R.string.navigate_up))
                 }
             },
             actions = {
                 IconButton(onClick = viewModel::refreshDirectory) {
-                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh))
+                    Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.refresh))
                 }
                 IconButton(onClick = viewModel::closeSession) {
-                    Icon(Icons.Default.Lock, contentDescription = stringResource(R.string.close_container))
+                    Icon(Icons.Outlined.Lock, contentDescription = stringResource(R.string.close_container))
                 }
             }
         )
 
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Surface(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = "${browser.volumeInfo.cipher} / ${browser.volumeInfo.kdf}",
@@ -1239,12 +1297,13 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
 
             if (!state.rootBrowsing) {
                 OutlinedButton(
+                    shape = MaterialTheme.shapes.medium,
                     onClick = {
                         viewModel.activeDocumentsTreeUri()?.let(systemFileManagerLauncher::launch)
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Default.Folder, contentDescription = null)
+                    Icon(Icons.Outlined.Folder, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     ActionLabel(R.string.browse_volume_in_system_picker)
                 }
@@ -1254,21 +1313,23 @@ private fun BrowserScreen(state: UiState, viewModel: VeraViewModel) {
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
+                    shape = MaterialTheme.shapes.medium,
                     onClick = { showMkdir = true },
                     modifier = Modifier.weight(1f),
                     enabled = canModify
                 ) {
-                    Icon(Icons.Default.CreateNewFolder, contentDescription = null)
+                    Icon(Icons.Outlined.CreateNewFolder, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     ActionLabel(R.string.new_folder)
                 }
 
                 OutlinedButton(
+                    shape = MaterialTheme.shapes.medium,
                     onClick = { importFileLauncher.launch(arrayOf("*/*")) },
                     modifier = Modifier.weight(1f),
                     enabled = canModify
                 ) {
-                    Icon(Icons.Default.FileUpload, contentDescription = null)
+                    Icon(Icons.Outlined.FileUpload, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     ActionLabel(R.string.import_file)
                 }
@@ -1339,17 +1400,14 @@ private fun EntryRow(
     onDelete: () -> Unit,
     allowModify: Boolean
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (entry.isDirectory) Modifier.clickable(onClick = onOpen) else Modifier)
-    ) {
+    var expanded by remember { mutableStateOf(false) }
+    Surface(modifier = Modifier.fillMaxWidth().clickable(onClick = if (entry.isDirectory) onOpen else onOpenFile)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description,
+                imageVector = if (entry.isDirectory) Icons.Outlined.Folder else Icons.Outlined.Description,
                 contentDescription = null,
                 modifier = Modifier.size(24.dp)
             )
@@ -1368,24 +1426,44 @@ private fun EntryRow(
                 )
             }
 
-            if (!entry.isDirectory) {
-                IconButton(onClick = onOpenFile) {
-                    Icon(Icons.Default.OpenInNew, contentDescription = stringResource(R.string.open))
+            if (!entry.isDirectory || allowModify) {
+                Box {
+                    IconButton(onClick = { expanded = true }) {
+                        Icon(Icons.Outlined.MoreVert, stringResource(R.string.more_actions))
+                    }
+                    DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                        if (!entry.isDirectory) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.export)) },
+                                leadingIcon = { Icon(Icons.Outlined.FileDownload, null) },
+                                onClick = {
+                                    expanded = false
+                                    onExport()
+                                }
+                            )
+                        }
+                        if (allowModify) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.rename)) },
+                                leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) },
+                                onClick = {
+                                    expanded = false
+                                    onRename()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Outlined.Delete, null) },
+                                onClick = {
+                                    expanded = false
+                                    onDelete()
+                                }
+                            )
+                        }
+                    }
                 }
-
-                IconButton(onClick = onExport) {
-                    Icon(Icons.Default.FileDownload, contentDescription = stringResource(R.string.export))
-                }
-            }
-
-            if (allowModify) {
-                IconButton(onClick = onRename) {
-                    Icon(Icons.Default.DriveFileRenameOutline, contentDescription = stringResource(R.string.rename))
-                }
-
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
-                }
+            } else {
+                Icon(Icons.Outlined.ChevronRight, null)
             }
         }
     }
@@ -1487,4 +1565,104 @@ private fun formatTime(epochSeconds: Long): String {
 
     val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
     return formatter.format(Date(epochSeconds * 1000))
+}
+
+@Composable
+private fun ComponentPreview(content: @Composable () -> Unit) {
+    VeraTheme(dynamicColor = false) {
+        Surface {
+            Box(Modifier.padding(16.dp)) {
+                content()
+            }
+        }
+    }
+}
+
+@Preview(name = "Container row · English", group = "Components", locale = "en", widthDp = 360)
+@Preview(name = "Container row · 简体中文", group = "Components", locale = "zh-rCN", widthDp = 360)
+@Composable
+private fun ContainerRowPreview() {
+    ComponentPreview {
+        Surface(Modifier.fillMaxWidth()) {
+            ContainerRowContent(name = "Documents.hc", size = 64L * 1024 * 1024) {
+                IconButton(onClick = {}) {
+                    Icon(Icons.Outlined.MoreVert, stringResource(R.string.container_actions))
+                }
+            }
+        }
+    }
+}
+
+@Preview(name = "File row", group = "Components", widthDp = 360)
+@Composable
+private fun FileRowPreview() {
+    ComponentPreview {
+        EntryRow(
+            entry = FsEntry(
+                name = "Notes.pdf",
+                isDirectory = false,
+                isReadOnly = false,
+                isHidden = false,
+                isSystem = false,
+                size = 256L * 1024,
+                modified = 1_735_689_600L,
+                created = 1_735_689_600L
+            ),
+            onOpen = {},
+            onOpenFile = {},
+            onExport = {},
+            onRename = {},
+            onDelete = {},
+            allowModify = true
+        )
+    }
+}
+
+@Preview(name = "Read-only switch", group = "Components", widthDp = 360)
+@Composable
+private fun ReadOnlySwitchPreview() {
+    ComponentPreview {
+        SettingSwitchRow(
+            title = stringResource(R.string.readonly_title),
+            summary = stringResource(R.string.readonly_summary),
+            checked = true,
+            enabled = true,
+            onCheckedChange = {}
+        )
+    }
+}
+
+@Preview(name = "USB mount · English", group = "Screens", locale = "en", widthDp = 360, heightDp = 480)
+@Preview(name = "USB mount · 简体中文", group = "Screens", locale = "zh-rCN", widthDp = 360, heightDp = 480)
+@Composable
+private fun UsbMountPreview() {
+    VeraTheme(dynamicColor = false) {
+        Surface {
+            DiskMountPage(state = UiState(), onScan = {}, onOpenDevice = {})
+        }
+    }
+}
+
+@Preview(name = "Open container", group = "Dialogs", widthDp = 360, heightDp = 480)
+@Composable
+private fun OpenContainerDialogPreview() {
+    VeraTheme(dynamicColor = false) {
+        PasswordDialog(
+            title = stringResource(R.string.open_container_named, "Documents.hc"),
+            onDismiss = {},
+            onConfirm = { _, _, _ -> }
+        )
+    }
+}
+
+@Preview(name = "Containers · English", group = "Screens", locale = "en", widthDp = 360)
+@Preview(name = "Containers · 简体中文", group = "Screens", locale = "zh-rCN", widthDp = 360)
+@Composable
+private fun ContainerActionsPreview() {
+    ComponentPreview {
+        Column {
+            ContainerActions(true, {}, {}, {})
+            EmptyLibrary(Icons.Outlined.Lock, R.string.empty_title, R.string.no_containers)
+        }
+    }
 }
